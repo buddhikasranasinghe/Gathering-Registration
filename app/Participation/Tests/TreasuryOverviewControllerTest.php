@@ -7,6 +7,8 @@ namespace App\Participation\Tests;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
+use App\Operations\Entities\Activity;
+use App\Operations\Entities\ActivityExpense;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -52,6 +54,45 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['collected'] === 4000.0);
+    }
+
+    #[Test]
+    public function test_super_admin_sees_activity_fund_cards_and_budget_table(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $participant = Participant::factory()->create();
+        Payment::factory()->for($participant)->create(['amount' => '4000.00']);
+        $activity = Activity::factory()->create(['name' => 'Morning Snack', 'budget_amount' => 50000]);
+        ActivityExpense::factory()->for($activity)->create(['amount' => '2000.00']);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->get(route('treasury.index'));
+
+        $response->assertOk();
+        $response->assertSeeText('Activity funds');
+        $response->assertSeeText('Activity budgets');
+        $response->assertSeeText('Current balance');
+        $response->assertSeeText('Morning Snack');
+        $response->assertViewHas('funds', fn (array $funds): bool => $funds['totals']['activities'] === 1
+            && $funds['totals']['allocated'] === 50000.0
+            && $funds['totals']['paidToActivities'] === 2000.0
+            && $funds['totals']['unspentBudget'] === 48000.0
+            && $funds['totals']['cashBalance'] === 2000.0);
+    }
+
+    #[Test]
+    public function test_main_treasurer_sees_activity_fund_summary(): void
+    {
+        $activity = Activity::factory()->create(['name' => 'Lunch', 'budget_amount' => 30000]);
+        ActivityExpense::factory()->for($activity)->create(['amount' => '5000.00']);
+
+        $response = $this->actingAs(User::factory()->mainTreasurer()->create())->get(route('treasury.index'));
+
+        $response->assertOk();
+        $response->assertSeeText('Activity funds');
+        $response->assertSeeText('Lunch');
+        $response->assertViewHas('funds', fn (array $funds): bool => $funds['totals']['allocated'] === 30000.0
+            && $funds['totals']['paidToActivities'] === 5000.0);
     }
 
     #[Test]
@@ -148,7 +189,7 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('name="attention_batch"', false);
-        $response->assertDontSee('>Status</th>', false);
+        $this->assertSame(1, substr_count((string) $response->getContent(), '>Status</th>'));
         $response->assertSeeText('Ada Settled');
         $response->assertDontSeeText('Grace Settled');
         $response->assertViewHas('settled', fn ($rows): bool => $rows->count() === 1

@@ -6,6 +6,7 @@ namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
+use App\Operations\Services\ActivityFundsService;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
 use Illuminate\Http\RedirectResponse;
@@ -14,8 +15,12 @@ use Illuminate\View\View;
 
 class TreasuryOverviewController extends Controller
 {
-    public function __invoke(Request $request, TreasuryReportService $reports, TreasuryParticipantFilters $filters): View|RedirectResponse
-    {
+    public function __invoke(
+        Request $request,
+        TreasuryReportService $reports,
+        ActivityFundsService $funds,
+        TreasuryParticipantFilters $filters,
+    ): View|RedirectResponse {
         /** @var User $user */
         $user = $request->user();
 
@@ -29,9 +34,11 @@ class TreasuryOverviewController extends Controller
 
         $report = $reports->overview();
         $viewFilters = $filters->fromRequest($request);
+        $activityFunds = $funds->summary($report['totals']['collected']);
 
         return view('treasury.index', [
             ...$report,
+            'funds' => $activityFunds,
             'settled' => $filters->paginate(
                 $filters->apply($report['settled'], $viewFilters['settledSearch']),
                 $request,

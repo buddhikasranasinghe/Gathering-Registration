@@ -285,6 +285,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (paymentDialog) {
         const editForm = document.getElementById('payment-edit-form');
         const removeSlipInput = editForm?.querySelector('[data-payment-remove-slip]') ?? null;
+        const documentUploadForm = document.getElementById('payment-document-upload-form');
+        const documentDeleteForm = document.getElementById('payment-document-delete-form');
         const tabs = Array.from(paymentDialog.querySelectorAll('[data-payment-form-tab]'));
         const panels = Array.from(paymentDialog.querySelectorAll('[data-payment-form-panel]'));
         const slipPanel = paymentDialog.querySelector('[data-payment-form-panel="slip"]');
@@ -308,12 +310,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const slipKeep = paymentDialog.querySelector('[data-payment-slip-keep]');
         const slipChange = paymentDialog.querySelector('[data-payment-slip-change]');
         const slipRemove = paymentDialog.querySelector('[data-payment-slip-remove]');
+        const documentList = paymentDialog.querySelector('[data-payment-document-list]');
+        const documentEmpty = paymentDialog.querySelector('[data-payment-document-empty]');
+        const documentUpload = paymentDialog.querySelector('[data-payment-document-upload]');
+        const documentInput = paymentDialog.querySelector('input[name="file"]');
+        const documentSelected = paymentDialog.querySelector('[data-payment-document-selected]');
         const defaultEmptyTitle = slipEmptyTitle.textContent;
         const defaultEmptyHint = slipEmptyHint.textContent;
         const deleteDialog = document.getElementById('payment-delete-confirm');
         const deleteForm = document.getElementById('payment-delete-form');
         const deleteSummary = deleteDialog?.querySelector('[data-payment-delete-summary]');
 
+        let attachments = [];
+        let activePaymentRow = null;
         let slip = { has: false, kind: 'image', name: '', url: '', pdfUrl: '', downloadUrl: '' };
         let stagedRemoval = false;
         let selectedFileUrl = null;
@@ -328,6 +337,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (element) {
                 element.textContent = value;
+            }
+        };
+
+        const parseAttachments = (encoded) => {
+            try {
+                const parsed = JSON.parse(encoded || '[]');
+
+                return Array.isArray(parsed) ? parsed : [];
+            } catch {
+                return [];
             }
         };
 
@@ -457,10 +476,20 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const clearSelectedFile = () => {
-            if (slipInput) {
-                slipInput.value = '';
-                slipInput.setCustomValidity('');
-                slipInput.removeAttribute('aria-invalid');
+            [slipInput, documentInput].forEach((input) => {
+                if (input) {
+                    input.value = '';
+                    input.setCustomValidity('');
+                    input.removeAttribute('aria-invalid');
+                }
+            });
+
+            if (slipSelected) {
+                slipSelected.hidden = true;
+            }
+
+            if (documentSelected) {
+                documentSelected.hidden = true;
             }
 
             revokeSelectedFileUrl();
@@ -497,12 +526,58 @@ document.addEventListener('DOMContentLoaded', () => {
             startPdfRenderIfNeeded();
         };
 
+        const renderDocuments = () => {
+            if (! documentList) {
+                return;
+            }
+
+            documentList.replaceChildren();
+
+            attachments.forEach((attachment) => {
+                const row = document.createElement('div');
+
+                row.className = 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300/40 px-3 py-2 dark:border-white/10';
+
+                const link = document.createElement('a');
+
+                link.href = attachment.url;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'link text-sm';
+                link.textContent = attachment.name;
+                row.append(link);
+
+                if (attachment.deleteUrl && documentDeleteForm) {
+                    const remove = document.createElement('button');
+
+                    remove.type = 'button';
+                    remove.className = 'link text-xs text-rose-600 dark:text-rose-300';
+                    remove.textContent = 'Remove';
+                    remove.addEventListener('click', () => {
+                        if (! window.confirm(`Remove ${attachment.name}?`)) {
+                            return;
+                        }
+
+                        documentDeleteForm.action = attachment.deleteUrl;
+                        documentDeleteForm.submit();
+                    });
+                    row.append(remove);
+                }
+
+                documentList.append(row);
+            });
+
+            if (documentEmpty) {
+                documentEmpty.hidden = attachments.length > 0;
+            }
+        };
+
         const renderSlip = () => {
             if (removeSlipInput) {
                 removeSlipInput.value = stagedRemoval ? '1' : '0';
             }
 
-            const file = slipInput?.files[0] ?? null;
+            const file = slipInput?.files[0] ?? documentInput?.files[0] ?? null;
 
             clearMedia();
             slipEmpty.hidden = true;
@@ -516,8 +591,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 slipUpload.hidden = true;
             }
 
+            if (documentUpload) {
+                documentUpload.hidden = true;
+            }
+
             if (slipSelected) {
                 slipSelected.hidden = true;
+            }
+
+            if (documentSelected) {
+                documentSelected.hidden = true;
             }
 
             if (slipPending) {
@@ -528,29 +611,45 @@ document.addEventListener('DOMContentLoaded', () => {
                 slipKeep.hidden = true;
             }
 
+            renderDocuments();
+
             if (file) {
                 const isHeic = /\.(heic|heif)$/i.test(file.name) || ['image/heic', 'image/heif'].includes(file.type);
+                const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
 
                 if (isHeic) {
                     slipEmpty.hidden = false;
                     slipEmptyTitle.textContent = 'HEIC image selected.';
                     slipEmptyHint.textContent = 'It will be converted to JPEG when you save.';
                 } else {
-                    const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif)$/i.test(file.name);
-
                     showMedia(selectedFileUrl, isImage ? 'image' : 'pdf');
                 }
 
-                if (slipSelected) {
+                if (slipInput && slipSelected) {
                     const tooLarge = file.size > 5 * 1024 * 1024;
 
-                    slipInput?.setCustomValidity(tooLarge ? 'The payment slip must be 5 MB or smaller.' : '');
-                    slipInput?.setAttribute('aria-invalid', String(tooLarge));
+                    slipInput.setCustomValidity(tooLarge ? 'The payment slip must be 5 MB or smaller.' : '');
+                    slipInput.setAttribute('aria-invalid', String(tooLarge));
                     slipSelected.textContent = tooLarge
                         ? `${file.name} is ${formatFileSize(file.size)}. Maximum allowed size is 5 MB.`
                         : `Selected: ${file.name} (${formatFileSize(file.size)})`;
                     slipSelected.classList.toggle('file-summary-error', tooLarge);
                     slipSelected.hidden = false;
+                }
+
+                if (documentInput && documentSelected) {
+                    const files = Array.from(documentInput.files ?? []);
+                    const tooLarge = files.some((selected) => selected.size > 5 * 1024 * 1024);
+
+                    documentInput.setCustomValidity(tooLarge ? 'Each document must be 5 MB or smaller.' : '');
+                    documentInput.setAttribute('aria-invalid', String(tooLarge));
+                    documentSelected.textContent = tooLarge
+                        ? 'One or more documents are larger than 5 MB.'
+                        : files.length === 1
+                            ? `Selected: ${files[0].name} (${formatFileSize(files[0].size)})`
+                            : `${files.length} documents selected`;
+                    documentSelected.hidden = false;
+                    documentUpload.hidden = false;
                 }
 
                 if (slipPending) {
@@ -595,6 +694,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 slipUpload.hidden = false;
             }
 
+            if (documentUpload) {
+                documentUpload.hidden = false;
+            }
+
             if (slipKeep) {
                 slipKeep.hidden = ! slip.has;
             }
@@ -619,20 +722,26 @@ document.addEventListener('DOMContentLoaded', () => {
         const openPaymentDialog = (row) => {
             const data = row.dataset;
 
+            activePaymentRow = row;
+            attachments = parseAttachments(data.paymentAttachments);
+            const primaryAttachment = attachments[0] ?? null;
+
             setText('[data-payment-summary]', `${data.paymentAmount} on ${data.paymentDate}`);
             setText('[data-payment-field-added-by]', data.paymentAddedBy);
             setText('[data-payment-field-updated-by]', data.paymentUpdatedBy);
             setText('[data-payment-read-date]', data.paymentDate);
             setText('[data-payment-read-amount]', data.paymentAmount);
             setText('[data-payment-read-method]', data.paymentMethod);
+            setText('[data-payment-read-type]', data.paymentType || '—');
+            setText('[data-payment-read-note]', data.paymentNote || '—');
 
             slip = {
-                has: data.paymentHasSlip === '1',
-                kind: data.paymentSlipKind === 'image' ? 'image' : 'pdf',
-                name: data.paymentSlipName,
-                url: data.paymentSlipUrl,
-                pdfUrl: data.paymentSlipPdfUrl,
-                downloadUrl: data.paymentDownloadUrl,
+                has: primaryAttachment !== null,
+                kind: primaryAttachment?.kind === 'image' ? 'image' : 'pdf',
+                name: primaryAttachment?.name ?? '',
+                url: primaryAttachment?.url ?? '',
+                pdfUrl: primaryAttachment?.pdfUrl ?? '',
+                downloadUrl: primaryAttachment?.downloadUrl ?? '',
             };
 
             stagedRemoval = data.paymentOldRemoveSlip === '1';
@@ -644,6 +753,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 paymentDialog.querySelector('input[name="amount"]').value = data.paymentOldAmount || data.paymentRawAmount;
                 paymentDialog.querySelector('select[name="method"]').value = data.paymentOldMethod || data.paymentMethodValue;
                 paymentDialog.querySelector('input[name="paid_at"]').value = data.paymentOldDate || data.paymentRawDate;
+
+                const typeInput = paymentDialog.querySelector('select[name="kind"]');
+
+                if (typeInput) {
+                    typeInput.value = data.paymentOldKind || data.paymentTypeValue;
+                }
+
+                const noteInput = paymentDialog.querySelector('input[name="note"]');
+
+                if (noteInput) {
+                    noteInput.value = data.paymentOldNote || data.paymentNote;
+                }
+            }
+
+            if (documentUploadForm) {
+                documentUploadForm.action = paymentDialog.dataset.documentUploadRouteTemplate;
+                documentUploadForm.querySelector('input[name="expense_id"]').value = data.paymentId;
             }
 
             setTab(data.paymentErrorTab === 'slip' ? 'slip' : 'details');
@@ -676,6 +802,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
 
+                if (event.target.closest('a, button, input, select, textarea')) {
+                    return;
+                }
+
                 event.preventDefault();
                 openPaymentDialog(row);
             });
@@ -686,6 +816,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const closeDeleteDialog = () => {
+            if (! deleteDialog) {
+                return;
+            }
+
             if (typeof deleteDialog.close === 'function') {
                 deleteDialog.close();
             } else {
@@ -721,6 +855,12 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
+        paymentDialog.querySelector('[data-payment-delete-open]')?.addEventListener('click', () => {
+            if (activePaymentRow) {
+                openDeleteDialog(activePaymentRow);
+            }
+        });
+
         deleteDialog?.querySelectorAll('[data-payment-delete-cancel]').forEach((control) => {
             control.addEventListener('click', closeDeleteDialog);
         });
@@ -732,10 +872,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         slipChange?.addEventListener('click', () => {
-            stagedRemoval = true;
-            clearSelectedFile();
-            renderSlip();
-            slipInput?.focus();
+            if (slipInput) {
+                stagedRemoval = true;
+                clearSelectedFile();
+                renderSlip();
+                slipInput.focus();
+
+                return;
+            }
+
+            if (documentInput && documentUpload) {
+                documentUpload.hidden = false;
+                documentInput.focus();
+            }
         });
 
         slipRemove?.addEventListener('click', () => {
@@ -757,6 +906,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (file) {
                 selectedFileUrl = URL.createObjectURL(file);
+            }
+
+            renderSlip();
+        });
+
+        documentInput?.addEventListener('change', () => {
+            revokeSelectedFileUrl();
+
+            const file = documentInput.files[0] ?? null;
+
+            if (file) {
+                selectedFileUrl = URL.createObjectURL(file);
+            }
+
+            if (documentUpload) {
+                documentUpload.hidden = false;
             }
 
             renderSlip();

@@ -43,6 +43,9 @@
                     <a href="{{ route('batches.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('batches.*')])>
                         Batches
                     </a>
+                    <a href="{{ route('audit.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('audit.*')])>
+                        Audit log
+                    </a>
                 @endif
 
                 @if (auth()->user()->isAdministrator())
@@ -51,6 +54,12 @@
                     </a>
                     <a href="{{ route('treasury.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('treasury.*')])>
                         Treasury
+                    </a>
+                @endif
+
+                @if (auth()->user()->canAccessOperations())
+                    <a href="{{ route('operations.activities.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('operations.*')])>
+                        Operations
                     </a>
                 @endif
 

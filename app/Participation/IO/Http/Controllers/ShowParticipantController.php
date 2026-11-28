@@ -7,6 +7,7 @@ namespace App\Participation\IO\Http\Controllers;
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Participation\Entities\Participant;
+use App\Participation\Entities\Payment;
 use App\Participation\Services\TicketEligibilityService;
 use App\Participation\Services\TicketPriceCalculator;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class ShowParticipantController extends Controller
 
         return view('participants.show', [
             'participant' => $participant,
+            'paymentHistory' => $this->paymentHistory($participant),
             'summary' => [
                 'ticketPrice' => $assessment['ticketPrice'],
                 'totalPaid' => $assessment['totalPaid'],
@@ -72,5 +74,35 @@ class ShowParticipantController extends Controller
         if ($user->isBatchScoped() && $participant->batch_id !== $user->batch_id) {
             abort(404);
         }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function paymentHistory(Participant $participant): array
+    {
+        return $participant->payments
+            ->map(fn (Payment $payment): array => [
+                'id' => $payment->getKey(),
+                'date' => $payment->paid_at->format('j M Y'),
+                'rawDate' => $payment->paid_at->toDateString(),
+                'amount' => number_format((float) $payment->amount, 2),
+                'rawAmount' => $payment->amount,
+                'method' => $payment->method->label(),
+                'methodValue' => $payment->method->value,
+                'addedBy' => $payment->addedBy(),
+                'updatedBy' => $payment->lastUpdatedBy() ?? '—',
+                'attachments' => $payment->slip_path === null
+                    ? []
+                    : [[
+                        'name' => $payment->slipDisplayName() ?? 'Payment slip',
+                        'url' => route('participants.payments.slip', [$participant, $payment]),
+                        'downloadUrl' => route('participants.payments.slip', [$participant, $payment, 'download' => 1]),
+                        'pdfUrl' => route('participants.payments.slip.preview', [$participant, $payment]),
+                        'kind' => $payment->slipPreviewKind() ?? 'pdf',
+                    ]],
+            ])
+            ->values()
+            ->all();
     }
 }

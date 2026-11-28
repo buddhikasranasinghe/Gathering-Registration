@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Operations\IO\Http\Controllers;
+
+use App\Foundation\IO\Http\Controllers\Controller;
+use App\Identity\Entities\User;
+use App\Operations\Entities\Activity;
+use App\Operations\Entities\ActivityDocument;
+use App\Operations\Entities\ActivityExpense;
+use App\Operations\Entities\Vendor;
+use App\Operations\IO\Http\Requests\StoreActivityRequest;
+use App\Operations\IO\Http\Requests\UpdateActivityRequest;
+use App\Operations\UseCases\CreateActivityUseCase;
+use App\Operations\UseCases\Requests\CreateActivityRequest as CreateActivity;
+use App\Operations\UseCases\Requests\SaveActivityVendorRequest as SaveActivityVendor;
+use App\Operations\UseCases\Requests\UpdateActivityRequest as UpdateActivity;
+use App\Operations\UseCases\SaveActivityVendorUseCase;
+use App\Operations\UseCases\UpdateActivityUseCase;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class ActivityController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        abort_unless($user->canAccessOperations(), 403);
+
+        $activities = Activity::query()
+            ->with('vendor')
+            ->withSum('expenses', 'amount')
+            ->withCount(['expenses', 'organisers'])
+            ->when(
+                ! $user->canManageOperations(),
+                fn (Builder $query) => $query->whereHas(
+                    'organisers',
+                    fn (Builder $organisers) => $organisers->whereKey($user->getKey()),
+                ),
+            )
+            ->orderByRaw('scheduled_at IS NULL')
+            ->orderBy('scheduled_at')
+            ->orderBy('name')
+            ->get();
+
+        return view('operations.activities.index', [
+            'activities' => $activities,
+            'canManage' => $user->canManageOperations(),
+        ]);
+    }
+
+    public function create(): View
+    {
+        abort_unless(request()->user()->canManageOperations(), 403);
+
+        return view('operations.activities.create', [
+            'vendors' => $this->vendors(),
+        ]);
+    }
+
+    public function store(
+        StoreActivityRequest $request,
+        SaveActivityVendorUseCase $saveActivityVendor,
+        CreateActivityUseCase $createActivity,
+    ): RedirectResponse {
+        $vendor = $saveActivityVendor->handle($this->activityVendorRequest($request));
+
+        $activity = $createActivity->handle(new CreateActivity(
+            name: $request->string('name')->toString(),
+            scheduledAt: $request->date('scheduled_at'),
+            budgetAmount: (float) $request->input('budget_amount'),
+            agreedAmount: $this->nullableFloat($request->input('agreed_amount')),
+            vendorId: $vendor?->getKey(),
+            notes: $this->nullableString($request->input('notes')),
+            createdBy: $request->user()->getKey(),
+        ));
+
+        return redirect()
+            ->route('operations.activities.show', $activity)
+            ->with('status', $activity->name.' was created.');
+    }
+
+    public function show(Request $request, Activity $activity): View
+    {
+        $user = $request->user();
+
+        abort_unless($user->canWorkOnActivity($activity), 403);
+
+        $activity->load([
+            'vendor',
+            'organisers',
+            'expenses.recordedBy',
+            'expenses.updatedBy',
+            'expenses.documents',
+            'documents.uploadedBy',
+        ]);
+
+        return view('operations.activities.show', [
+            'activity' => $activity,
+            'paymentHistory' => $this->paymentHistory($activity),
+            'canManage' => $user->canManageOperations(),
+            'canEditPayments' => $user->canWorkOnActivity($activity),
+            'users' => $user->canManageOperations() ? $this->assignableUsers($activity) : collect(),
+        ]);
+    }
+
+    public function edit(Activity $activity): View
+    {
+        abort_unless(request()->user()->canManageOperations(), 403);
+
+        return view('operations.activities.edit', [
+            'activity' => $activity,
+            'vendors' => $this->vendors(),
+        ]);
+    }
+
+    public function update(
+        UpdateActivityRequest $request,
+        Activity $activity,
+        SaveActivityVendorUseCase $saveActivityVendor,
+        UpdateActivityUseCase $updateActivity,
+    ): RedirectResponse {
+        $vendor = $saveActivityVendor->handle($this->activityVendorRequest($request));
+
+        $updateActivity->handle(new UpdateActivity(
+            activity: $activity,
+            name: $request->string('name')->toString(),
+            scheduledAt: $request->date('scheduled_at'),
+            budgetAmount: (float) $request->input('budget_amount'),
+            agreedAmount: $this->nullableFloat($request->input('agreed_amount')),
+            vendorId: $vendor?->getKey(),
+            notes: $this->nullableString($request->input('notes')),
+        ));
+
+        return redirect()
+            ->route('operations.activities.show', $activity)
+            ->with('status', $activity->name.' was updated.');
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function paymentHistory(Activity $activity): array
+    {
+        return $activity->expenses
+            ->sortByDesc('paid_at')
+            ->map(fn (ActivityExpense $expense): array => [
+                'id' => $expense->getKey(),
+                'date' => $expense->paid_at->format('j M Y'),
+                'rawDate' => $expense->paid_at->toDateString(),
+                'amount' => number_format((float) $expense->amount, 2),
+                'rawAmount' => $expense->amount,
+                'method' => $expense->method->label(),
+                'methodValue' => $expense->method->value,
+                'type' => $expense->kind->label(),
+                'typeValue' => $expense->kind->value,
+                'note' => $expense->note,
+                'addedBy' => $expense->addedBy(),
+                'updatedBy' => $expense->lastUpdatedBy() ?? '—',
+                'attachments' => $expense->documents
+                    ->map(fn (ActivityDocument $document): array => [
+                        'name' => $document->displayName(),
+                        'url' => route('operations.activities.documents.download', [$activity, $document]),
+                        'downloadUrl' => route('operations.activities.documents.download', [$activity, $document, 'download' => 1]),
+                        'pdfUrl' => route('operations.activities.documents.download', [$activity, $document]),
+                        'deleteUrl' => route('operations.activities.documents.destroy', [$activity, $document]),
+                        'kind' => $document->isImage() ? 'image' : 'pdf',
+                    ])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, Vendor>
+     */
+    private function vendors(): Collection
+    {
+        return Vendor::query()->orderBy('name')->get();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function assignableUsers(Activity $activity): Collection
+    {
+        return User::query()
+            ->orderBy('name')
+            ->get();
+    }
+
+    private function activityVendorRequest(Request $request): SaveActivityVendor
+    {
+        return new SaveActivityVendor(
+            vendorId: $request->filled('vendor_id') ? (int) $request->input('vendor_id') : null,
+            name: $this->nullableString($request->input('vendor.name')),
+            contactName: $this->nullableString($request->input('vendor.contact_name')),
+            phone: $this->nullableString($request->input('vendor.phone')),
+            notes: $this->nullableString($request->input('vendor.notes')),
+        );
+    }
+
+    private function nullableFloat(mixed $value): ?float
+    {
+        return $value === null || $value === '' ? null : (float) $value;
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Entities;
 
+use App\Audit\Concerns\AuditsActivity;
 use App\Identity\Entities\User;
 use Database\Factories\IssuedTicketFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -34,7 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class IssuedTicket extends Model
 {
     /** @use HasFactory<IssuedTicketFactory> */
-    use HasFactory;
+    use AuditsActivity, HasFactory;
 
     /**
      * Get the attributes that should be cast.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Entities;
 
+use App\Audit\Concerns\AuditsActivity;
 use App\Identity\Entities\User;
 use Database\Factories\BatchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 class Batch extends Model
 {
     /** @use HasFactory<BatchFactory> */
-    use HasFactory;
+    use AuditsActivity, HasFactory;
 
     /**
      * Participants assigned to this batch.

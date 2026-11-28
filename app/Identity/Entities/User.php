@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Identity\Entities;
 
+use App\Audit\Concerns\AuditsActivity;
 use App\Identity\Observers\UserObserver;
+use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Payment;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -27,7 +30,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use AuditsActivity, HasFactory, HasRoles, Notifiable;
 
     /**
      * Get the attributes that should be cast.
@@ -81,6 +84,42 @@ class User extends Authenticatable
     public function issuedTickets(): HasMany
     {
         return $this->hasMany(IssuedTicket::class, 'issued_by');
+    }
+
+    /**
+     * Activities this user organises.
+     *
+     * @return BelongsToMany<Activity, $this>
+     */
+    public function organisedActivities(): BelongsToMany
+    {
+        return $this->belongsToMany(Activity::class, 'activity_organisers')
+            ->withPivot('assigned_by')
+            ->withTimestamps();
+    }
+
+    /**
+     * Whether the account can manage activities, budgets and vendors.
+     */
+    public function canManageOperations(): bool
+    {
+        return $this->isSuperAdmin() || $this->isMainTreasurer();
+    }
+
+    /**
+     * Whether the account can open the operations area at all.
+     */
+    public function canAccessOperations(): bool
+    {
+        return $this->canManageOperations() || $this->organisedActivities()->exists();
+    }
+
+    /**
+     * Whether the account can view or log against the given activity.
+     */
+    public function canWorkOnActivity(Activity $activity): bool
+    {
+        return $this->canManageOperations() || $activity->hasOrganiser($this);
     }
 
     /**

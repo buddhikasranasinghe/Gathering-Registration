@@ -30,6 +30,7 @@ final class TreasuryBatchControllerTest extends TestCase
         $response->assertSeeText('Ada Lovelace');
         $response->assertSeeText('4,000.00');
         $response->assertDontSee('name="attention_batch"', false);
+        $response->assertDontSeeText('Activity funds');
         $response->assertViewHas('batch', fn (Batch $viewBatch): bool => $viewBatch->is($batch));
         $response->assertViewHas('filters', fn (array $filters): bool => $filters['activeTab'] === 'settled');
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['participants'] === 1
@@ -57,6 +58,7 @@ final class TreasuryBatchControllerTest extends TestCase
         $response->assertDontSeeText('Back to treasury');
         $response->assertDontSeeText('Open roster');
         $response->assertDontSeeText('Recent payments');
+        $response->assertDontSeeText('Activity funds');
     }
 
     #[Test]

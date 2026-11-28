@@ -2,7 +2,7 @@
     <x-ui.page-header
         eyebrow="Collections"
         title="Treasury"
-        description="A live view of expected amounts, payments, outstanding balances, and refunds across every batch."
+        description="A live view of participant collections and activity budgets, payments, and balances."
     >
         <x-slot:actions>
             <a href="{{ route('home') }}" class="link text-sm">Back to home</a>
@@ -82,6 +82,105 @@
                         <tr>
                             <td colspan="7" class="px-4 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
                                 No batches have been created yet.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </x-ui.glass-card>
+
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Activity funds</p>
+            <h2 class="mt-1 font-display text-xl font-semibold tracking-tight text-slate-900 dark:text-white">Budgets and spending</h2>
+        </div>
+        <a href="{{ route('operations.activities.index') }}" class="link text-sm">Open operations &rarr;</a>
+    </div>
+
+    <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <x-ui.stat-card
+            label="Allocated"
+            :value="number_format($funds['totals']['allocated'], 2)"
+            tone="violet"
+            :hint="$funds['totals']['activities'] === 1 ? 'Across 1 activity' : 'Across '.$funds['totals']['activities'].' activities'"
+        />
+        <x-ui.stat-card
+            label="Paid to activities"
+            :value="number_format($funds['totals']['paidToActivities'], 2)"
+            tone="sky"
+            hint="From recorded activity payments"
+        />
+        <x-ui.stat-card
+            label="Unspent budget"
+            :value="number_format($funds['totals']['unspentBudget'], 2)"
+            :tone="$funds['totals']['unspentBudget'] < 0 ? 'rose' : 'amber'"
+            :hint="$funds['totals']['unspentBudget'] < 0 ? 'Spending above allocated budgets' : 'Budget still available'"
+        />
+        <x-ui.stat-card
+            label="Current balance"
+            :value="number_format($funds['totals']['cashBalance'], 2)"
+            :tone="$funds['totals']['cashBalance'] < 0 ? 'rose' : 'emerald'"
+            hint="Collections minus activity payments"
+        />
+    </div>
+
+    <x-ui.glass-card
+        title="Activity budgets"
+        subtitle="Each activity shows its allocated budget, payments made so far, and the balance left."
+        class="mb-6"
+    >
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-300/40 text-left text-sm dark:divide-white/10">
+                <thead class="table-head">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">Activity</th>
+                        <th scope="col" class="px-4 py-3 text-right">Allocated</th>
+                        <th scope="col" class="px-4 py-3 text-right">Paid</th>
+                        <th scope="col" class="px-4 py-3 text-right">Balance</th>
+                        <th scope="col" class="px-4 py-3">Status</th>
+                        <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-300/30 dark:divide-white/5">
+                    @forelse ($funds['activities'] as $activity)
+                        <tr class="table-row">
+                            <td class="px-4 py-3">
+                                <a href="{{ route('operations.activities.show', $activity) }}" class="font-medium text-slate-900 hover:text-violet-700 dark:text-white dark:hover:text-violet-300">
+                                    {{ $activity->name }}
+                                </a>
+                                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    {{ $activity->scheduled_at?->format('d M Y') ?? 'Schedule not set' }}
+                                </p>
+                            </td>
+                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format((float) $activity->budget_amount, 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format($activity->paidAmount(), 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums">
+                                @if ($activity->isOverBudget())
+                                    <span class="font-medium text-rose-600 dark:text-rose-300">{{ number_format(abs($activity->budgetLeft()), 2) }} over</span>
+                                @else
+                                    <span class="text-emerald-700 dark:text-emerald-300">{{ number_format($activity->budgetLeft(), 2) }}</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3">
+                                @if ($activity->isOverBudget())
+                                    <x-ui.badge tone="rose">Over budget</x-ui.badge>
+                                @elseif ($activity->agreed_amount !== null && $activity->stillToPay() === 0.0)
+                                    <x-ui.badge tone="emerald">Fully paid</x-ui.badge>
+                                @else
+                                    <x-ui.badge tone="sky">Within budget</x-ui.badge>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                <a href="{{ route('operations.activities.show', $activity) }}" class="link whitespace-nowrap text-xs">
+                                    View activity &rarr;
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-4 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
+                                No activities have been created yet.
                             </td>
                         </tr>
                     @endforelse

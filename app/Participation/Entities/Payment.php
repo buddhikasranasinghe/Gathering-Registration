@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Entities;
 
+use App\Audit\Concerns\AuditsActivity;
 use App\Identity\Entities\User;
 use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
-    use HasFactory;
+    use AuditsActivity, HasFactory;
 
     public const SLIP_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif';
 

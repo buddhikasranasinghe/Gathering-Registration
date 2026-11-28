@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Audit\IO\Http\Controllers\AuditLogController;
 use App\Identity\IO\Http\Controllers\Auth\LoginController;
 use App\Identity\IO\Http\Controllers\Auth\LogoutController;
 use App\Identity\IO\Http\Controllers\Auth\OtpVerificationController;
@@ -10,6 +11,11 @@ use App\Identity\IO\Http\Controllers\CreateUserFromParticipantController;
 use App\Identity\IO\Http\Controllers\HomeController;
 use App\Identity\IO\Http\Controllers\UserController;
 use App\Identity\IO\Http\Controllers\UserRoleController;
+use App\Operations\IO\Http\Controllers\ActivityController;
+use App\Operations\IO\Http\Controllers\ActivityDocumentController;
+use App\Operations\IO\Http\Controllers\ActivityExpenseController;
+use App\Operations\IO\Http\Controllers\ActivityOrganiserController;
+use App\Operations\IO\Http\Controllers\DownloadActivityDocumentController;
 use App\Participation\IO\Http\Controllers\BatchController;
 use App\Participation\IO\Http\Controllers\DeactivateTicketController;
 use App\Participation\IO\Http\Controllers\DeletePaymentController;
@@ -86,7 +92,26 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(func
     Route::get('/treasury/batches/{batch}', TreasuryBatchController::class)->name('treasury.batches.show');
 });
 
+Route::middleware('auth')->prefix('operations')->name('operations.')->group(function () {
+    Route::get('/', [ActivityController::class, 'index'])->name('activities.index');
+    Route::get('/activities/create', [ActivityController::class, 'create'])->name('activities.create');
+    Route::post('/activities', [ActivityController::class, 'store'])->name('activities.store');
+    Route::get('/activities/{activity}', [ActivityController::class, 'show'])->name('activities.show');
+    Route::get('/activities/{activity}/edit', [ActivityController::class, 'edit'])->name('activities.edit');
+    Route::patch('/activities/{activity}', [ActivityController::class, 'update'])->name('activities.update');
+    Route::patch('/activities/{activity}/organisers', [ActivityOrganiserController::class, 'update'])->name('activities.organisers.update');
+
+    Route::post('/activities/{activity}/expenses', [ActivityExpenseController::class, 'store'])->name('activities.expenses.store');
+    Route::patch('/activities/{activity}/expenses/{expense}', [ActivityExpenseController::class, 'update'])->name('activities.expenses.update');
+    Route::delete('/activities/{activity}/expenses/{expense}', [ActivityExpenseController::class, 'destroy'])->name('activities.expenses.destroy');
+
+    Route::post('/activities/{activity}/documents', [ActivityDocumentController::class, 'store'])->name('activities.documents.store');
+    Route::delete('/activities/{activity}/documents/{document}', [ActivityDocumentController::class, 'destroy'])->name('activities.documents.destroy');
+    Route::get('/activities/{activity}/documents/{document}/download', DownloadActivityDocumentController::class)->name('activities.documents.download');
+});
+
 Route::middleware(['auth', 'role:super_admin'])->group(function () {
+    Route::get('/audit-log', AuditLogController::class)->name('audit.index');
     Route::resource('batches', BatchController::class)->except('show', 'destroy');
     Route::get('/users', UserController::class)->name('users.index');
     Route::patch('/users/{user}/role', [UserRoleController::class, 'update'])->name('users.role.update');
