@@ -20,7 +20,7 @@
     <div class="event-canvas" aria-hidden="true">
         <span class="orb orb-indigo"></span>
         <span class="orb orb-fuchsia"></span>
-        <span class="orb orb-amber"></span>
+        <span class="orb orb-violet"></span>
     </div>
 
     <button
@@ -44,7 +44,7 @@
     <main class="w-full max-w-md animate-rise">
         <div class="mb-8 text-center">
             <a href="{{ route('home') }}" class="inline-flex flex-col items-center gap-3">
-                <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 font-display text-xl font-bold text-white shadow-xl shadow-violet-500/30">
+                <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-700 to-purple-500 font-display text-xl font-bold text-white shadow-xl shadow-purple-600/30">
                     R
                 </span>
                 <span class="font-display text-3xl font-semibold tracking-tight text-gradient">{{ config('app.name') }}</span>

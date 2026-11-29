@@ -14,6 +14,6 @@
     ];
 @endphp
 
-<span {{ $attributes->merge(['class' => 'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 font-display font-semibold text-white shadow-md shadow-violet-500/25 ' . ($sizes[$size] ?? $sizes['md'])]) }}>
+<span {{ $attributes->merge(['class' => 'inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#6b21a8] to-[#3730a3] font-display font-semibold text-white shadow-md shadow-purple-900/30 ' . ($sizes[$size] ?? $sizes['md'])]) }}>
     {{ $initials !== '' ? $initials : '?' }}
 </span>

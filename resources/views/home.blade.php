@@ -1,7 +1,7 @@
 <x-layouts.app title="Home">
     <section class="glass relative mb-6 overflow-hidden p-6 sm:p-8">
-        <span aria-hidden="true" class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-fuchsia-400/40 to-amber-300/40 blur-3xl"></span>
-        <span aria-hidden="true" class="pointer-events-none absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-gradient-to-br from-indigo-400/30 to-sky-300/30 blur-3xl"></span>
+        <span aria-hidden="true" class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-fuchsia-400/40 to-purple-400/40 blur-3xl"></span>
+        <span aria-hidden="true" class="pointer-events-none absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-gradient-to-br from-violet-400/30 to-indigo-300/30 blur-3xl"></span>
 
         <div class="relative">
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Countdown</p>

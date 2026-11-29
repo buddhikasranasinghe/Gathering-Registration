@@ -13,21 +13,39 @@ return new class extends Migration
     {
         $driver = DB::getDriverName();
 
-        Schema::table('vendors', function (Blueprint $table) {
-            $table->dropColumn('email');
-        });
+        if (Schema::hasColumn('vendors', 'email')) {
+            Schema::table('vendors', function (Blueprint $table): void {
+                $table->dropColumn('email');
+            });
+        }
 
-        Schema::table('activity_expenses', function (Blueprint $table) {
-            $table->dropColumn('reference');
-        });
+        if (Schema::hasColumn('activity_expenses', 'reference')) {
+            Schema::table('activity_expenses', function (Blueprint $table): void {
+                $table->dropColumn('reference');
+            });
+        }
 
-        Schema::table('activity_documents', function (Blueprint $table) {
-            $table->dropIndex(['activity_id', 'type']);
-            $table->dropColumn('type');
-            $table->index('activity_id');
-        });
+        if (Schema::hasColumn('activity_documents', 'type')) {
+            if (! Schema::hasIndex('activity_documents', ['activity_id'])) {
+                Schema::table('activity_documents', function (Blueprint $table): void {
+                    $table->index('activity_id');
+                });
+            }
 
-        Schema::table('activities', function (Blueprint $table) use ($driver) {
+            Schema::table('activity_documents', function (Blueprint $table): void {
+                if (Schema::hasIndex('activity_documents', ['activity_id', 'type'])) {
+                    $table->dropIndex(['activity_id', 'type']);
+                }
+
+                $table->dropColumn('type');
+            });
+        } elseif (! Schema::hasIndex('activity_documents', ['activity_id'])) {
+            Schema::table('activity_documents', function (Blueprint $table): void {
+                $table->index('activity_id');
+            });
+        }
+
+        Schema::table('activities', function (Blueprint $table) use ($driver): void {
             $column = $table->date('scheduled_at')->nullable();
 
             if ($driver === 'pgsql') {

@@ -456,6 +456,7 @@
                 slip-help="JPG, PNG, HEIC, HEIF, or PDF up to 5 MB."
                 delete-description="This will permanently remove the payment and its uploaded slip. This action cannot be undone."
             />
+        </section>
 
         <section
             data-panel="ticket"

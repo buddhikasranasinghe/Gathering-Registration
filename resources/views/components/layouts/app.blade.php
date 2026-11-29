@@ -20,7 +20,7 @@
     <div class="event-canvas" aria-hidden="true">
         <span class="orb orb-indigo"></span>
         <span class="orb orb-fuchsia"></span>
-        <span class="orb orb-amber"></span>
+        <span class="orb orb-violet"></span>
     </div>
 
     <div class="min-h-full lg:pl-[240px]">
@@ -28,7 +28,7 @@
         <header class="glass-bar sticky top-0 z-30 lg:hidden">
             <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
                 <a href="{{ route('home') }}" class="group flex min-w-0 items-center gap-2.5">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 font-display text-sm font-bold text-white shadow-lg shadow-violet-500/30 transition group-hover:scale-105">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-700 to-purple-500 font-display text-sm font-bold text-white shadow-lg shadow-purple-600/25 transition group-hover:scale-105">
                         R
                     </span>
                     <span class="min-w-0">

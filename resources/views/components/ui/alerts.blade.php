@@ -21,7 +21,7 @@
                 data-toast-duration="5000"
                 role="status"
                 aria-live="polite"
-                class="pointer-events-auto flex animate-rise items-start gap-3 rounded-2xl border border-emerald-400/35 bg-white/85 px-4 py-3 text-sm text-emerald-900 shadow-xl shadow-emerald-950/10 backdrop-blur-xl dark:border-emerald-400/25 dark:bg-slate-950/85 dark:text-emerald-100"
+                class="pointer-events-auto flex animate-rise items-start gap-3 rounded-2xl border border-emerald-400/35 bg-white/85 px-4 py-3 text-sm text-emerald-900 shadow-xl shadow-emerald-950/10 backdrop-blur-xl dark:border-emerald-400/25 dark:bg-[#19162b]/95 dark:text-emerald-100"
             >
                 <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-200">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -51,7 +51,7 @@
                 data-toast-duration="8000"
                 role="alert"
                 aria-live="assertive"
-                class="pointer-events-auto flex animate-rise items-start gap-3 rounded-2xl border border-rose-400/35 bg-white/85 px-4 py-3 text-sm text-rose-900 shadow-xl shadow-rose-950/10 backdrop-blur-xl dark:border-rose-400/25 dark:bg-slate-950/85 dark:text-rose-100"
+                class="pointer-events-auto flex animate-rise items-start gap-3 rounded-2xl border border-rose-400/35 bg-white/85 px-4 py-3 text-sm text-rose-900 shadow-xl shadow-rose-950/10 backdrop-blur-xl dark:border-rose-400/25 dark:bg-[#19162b]/95 dark:text-rose-100"
             >
                 <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-700 dark:bg-rose-400/15 dark:text-rose-200">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

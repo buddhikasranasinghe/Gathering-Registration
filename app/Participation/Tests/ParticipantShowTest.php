@@ -13,6 +13,8 @@ use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantProgressStatus;
 use App\Participation\Entities\ParticipantRelation;
 use App\Participation\Entities\Payment;
+use DOMDocument;
+use DOMXPath;
 use PHPUnit\Framework\Attributes\Test;
 
 final class ParticipantShowTest extends TestCase
@@ -108,6 +110,24 @@ final class ParticipantShowTest extends TestCase
         $response->assertViewHas('activeTab', 'payment');
         $response->assertSee('aria-controls="panel-payment"', false);
         $response->assertSee('Record a payment');
+    }
+
+    #[Test]
+    public function when_ticket_tab_is_selected_then_ticket_panel_is_not_nested_inside_payment_panel(): void
+    {
+        $participant = Participant::factory()->create();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.show', [$participant, 'tab' => 'ticket']));
+
+        $response->assertOk();
+
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+
+        $this->assertSame(1, $xpath->query('//*[@data-panel="ticket"][not(@hidden)]')->length);
+        $this->assertSame(0, $xpath->query('//*[@data-panel="ticket"]/ancestor::*[@data-panel="payment"]')->length);
     }
 
     #[Test]

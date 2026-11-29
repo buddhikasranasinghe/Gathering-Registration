@@ -7,11 +7,11 @@
 
 @php
     $tones = [
-        'violet' => 'from-indigo-500 to-fuchsia-500',
+        'violet' => 'from-purple-600 to-fuchsia-500',
         'amber' => 'from-amber-400 to-orange-500',
-        'emerald' => 'from-emerald-400 to-teal-500',
+        'emerald' => 'from-emerald-500 to-teal-400',
         'sky' => 'from-sky-400 to-cyan-500',
-        'rose' => 'from-rose-400 to-pink-500',
+        'rose' => 'from-rose-500 to-pink-500',
     ];
 @endphp
 
