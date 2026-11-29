@@ -222,29 +222,27 @@
         </section>
     @elseif ($section === 'participants')
         <section id="section-panel-participants" role="tabpanel" aria-labelledby="section-tab-participants">
-            <div class="glass overflow-hidden">
-                <div role="tablist" aria-label="Treasury participant views" class="flex gap-1 overflow-x-auto p-2 sm:p-3">
-                    <a
-                        href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'attention']) }}"
-                        role="tab"
-                        id="tab-attention"
-                        aria-controls="panel-attention"
-                        aria-selected="{{ $filters['activeTab'] === 'attention' ? 'true' : 'false' }}"
-                        class="tab-button {{ $filters['activeTab'] === 'attention' ? 'tab-button-active' : '' }}"
-                    >
-                        Needs attention ({{ $totals['needsAttention'] }})
-                    </a>
-                    <a
-                        href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'settled']) }}"
-                        role="tab"
-                        id="tab-settled"
-                        aria-controls="panel-settled"
-                        aria-selected="{{ $filters['activeTab'] === 'settled' ? 'true' : 'false' }}"
-                        class="tab-button {{ $filters['activeTab'] === 'settled' ? 'tab-button-active' : '' }}"
-                    >
-                        Settled participants ({{ $totals['settled'] }})
-                    </a>
-                </div>
+            <div role="tablist" aria-label="Treasury participant views" class="tab-list">
+                <a
+                    href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'attention']) }}"
+                    role="tab"
+                    id="tab-attention"
+                    aria-controls="panel-attention"
+                    aria-selected="{{ $filters['activeTab'] === 'attention' ? 'true' : 'false' }}"
+                    class="tab-button {{ $filters['activeTab'] === 'attention' ? 'tab-button-active' : '' }}"
+                >
+                    Needs attention ({{ $totals['needsAttention'] }})
+                </a>
+                <a
+                    href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'settled']) }}"
+                    role="tab"
+                    id="tab-settled"
+                    aria-controls="panel-settled"
+                    aria-selected="{{ $filters['activeTab'] === 'settled' ? 'true' : 'false' }}"
+                    class="tab-button {{ $filters['activeTab'] === 'settled' ? 'tab-button-active' : '' }}"
+                >
+                    Settled participants ({{ $totals['settled'] }})
+                </a>
             </div>
 
             @if ($filters['activeTab'] === 'attention')

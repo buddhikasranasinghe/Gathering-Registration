@@ -13,7 +13,7 @@
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
                 <x-ui.button type="submit">Save changes</x-ui.button>
-                <a href="{{ route('operations.activities.show', $activity) }}" class="btn btn-ghost">Cancel</a>
+                <x-ui.button :href="route('operations.activities.show', $activity)" variant="ghost">Cancel</x-ui.button>
             </div>
         </form>
     </x-ui.glass-card>

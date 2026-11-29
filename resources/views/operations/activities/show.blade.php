@@ -36,7 +36,7 @@
                     <form method="POST" action="{{ route('operations.activities.completion.toggle', $activity) }}">
                         @csrf
                         @method('PATCH')
-                        <x-ui.button type="submit" size="sm" variant="secondary">
+                        <x-ui.button type="submit" variant="secondary">
                             {{ $activity->isCompleted() ? 'Mark as not completed' : 'Mark as completed' }}
                         </x-ui.button>
                     </form>

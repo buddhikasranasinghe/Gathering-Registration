@@ -121,7 +121,7 @@
                                         data-payment-delete
                                         aria-label="Delete payment of {{ $payment['amount'] }} on {{ $payment['date'] }}"
                                         title="Delete payment"
-                                        class="flex h-7 w-7 items-center justify-center rounded-lg transition hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:text-rose-300"
+                                        class="btn-icon-sm hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:text-rose-300"
                                     >
                                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
@@ -182,7 +182,7 @@
     aria-labelledby="payment-detail-title"
     data-update-route-template="{{ $updateRouteTemplate }}"
     data-document-upload-route-template="{{ $documentStoreRouteTemplate ?? '' }}"
-    class="m-auto w-[min(40rem,calc(100vw-2rem))] max-h-[88vh] rounded-2xl border border-slate-300/60 bg-white/95 p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/95 dark:text-white"
+    class="dialog w-[min(40rem,calc(100vw-2rem))] max-h-[88vh]"
 >
     <div class="flex max-h-[88vh] flex-col">
         <div class="flex items-start justify-between gap-4 border-b border-slate-300/40 px-5 py-4 dark:border-white/10">
@@ -195,7 +195,7 @@
                 type="button"
                 data-payment-close
                 aria-label="Close payment details"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
+                class="btn-icon-sm text-slate-400 hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
             >
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M18 6 6 18M6 6l12 12" />
@@ -215,7 +215,7 @@
                 </div>
             @endif
 
-            <div role="tablist" aria-label="Payment sections" class="flex gap-1 rounded-xl bg-slate-100/70 p-1 dark:bg-white/5">
+            <div role="tablist" aria-label="Payment sections" class="tab-list">
                 <button
                     type="button"
                     role="tab"
@@ -223,7 +223,7 @@
                     data-payment-form-tab="details"
                     aria-controls="payment-form-panel-details"
                     aria-selected="true"
-                    class="tab-button flex-1"
+                    class="tab-button tab-button-active"
                 >
                     Payment details
                 </button>
@@ -234,7 +234,7 @@
                     data-payment-form-tab="slip"
                     aria-controls="payment-form-panel-slip"
                     aria-selected="false"
-                    class="tab-button flex-1"
+                    class="tab-button"
                 >
                     Payment slip
                 </button>
@@ -411,7 +411,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/40 px-5 py-3 dark:border-white/10">
             @if ($canManage)
                 <div class="flex flex-wrap gap-2">
-                    <x-ui.button type="submit" form="payment-edit-form">Save changes</x-ui.button>
+                    <x-ui.button type="submit" form="payment-edit-form" size="sm">Save changes</x-ui.button>
                     <x-ui.button type="button" variant="secondary" size="sm" data-payment-delete-open>Delete</x-ui.button>
                 </div>
             @endif
@@ -427,7 +427,7 @@
         aria-describedby="payment-delete-description"
         data-payment-delete-confirm
         data-delete-route-template="{{ $deleteRouteTemplate }}"
-        class="m-auto w-[min(28rem,calc(100vw-2rem))] max-h-[85vh] rounded-2xl border border-rose-300/60 bg-white/95 p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm dark:border-rose-400/20 dark:bg-slate-900/95 dark:text-white"
+        class="dialog dialog-danger w-[min(28rem,calc(100vw-2rem))] max-h-[85vh]"
     >
         <div class="flex gap-4 p-5">
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-300">

@@ -29,7 +29,7 @@
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
                 <x-ui.button type="submit">Create batch</x-ui.button>
-                <a href="{{ route('batches.index') }}" class="btn btn-ghost">Cancel</a>
+                <x-ui.button :href="route('batches.index')" variant="ghost">Cancel</x-ui.button>
             </div>
         </form>
     </x-ui.glass-card>

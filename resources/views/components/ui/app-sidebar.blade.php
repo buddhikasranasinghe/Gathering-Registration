@@ -21,7 +21,7 @@
                 type="button"
                 data-sidebar-close
                 aria-label="Close navigation"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300/60 bg-white/60 text-slate-600 transition hover:bg-white hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                class="btn-icon-sm border border-slate-300/60 bg-white/60 text-slate-600 hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
             >
                 <x-ui.icon name="close" />
             </button>

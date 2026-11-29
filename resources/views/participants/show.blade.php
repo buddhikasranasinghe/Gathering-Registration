@@ -29,27 +29,25 @@
 
 
     <div data-tabs>
-        <div class="glass overflow-hidden">
-            <div
-                role="tablist"
-                aria-label="Participant sections"
-                class="flex gap-1 overflow-x-auto p-2 sm:p-3"
-            >
-                @foreach ($tabs as $key => $label)
-                    <button
-                        type="button"
-                        role="tab"
-                        id="tab-{{ $key }}"
-                        data-tab="{{ $key }}"
-                        aria-controls="panel-{{ $key }}"
-                        aria-selected="{{ $activeTab === $key ? 'true' : 'false' }}"
-                        tabindex="{{ $activeTab === $key ? '0' : '-1' }}"
-                        class="tab-button {{ $activeTab === $key ? 'tab-button-active' : '' }}"
-                    >
-                        {{ $label }}
-                    </button>
-                @endforeach
-            </div>
+        <div
+            role="tablist"
+            aria-label="Participant sections"
+            class="tab-list"
+        >
+            @foreach ($tabs as $key => $label)
+                <button
+                    type="button"
+                    role="tab"
+                    id="tab-{{ $key }}"
+                    data-tab="{{ $key }}"
+                    aria-controls="panel-{{ $key }}"
+                    aria-selected="{{ $activeTab === $key ? 'true' : 'false' }}"
+                    tabindex="{{ $activeTab === $key ? '0' : '-1' }}"
+                    class="tab-button {{ $activeTab === $key ? 'tab-button-active' : '' }}"
+                >
+                    {{ $label }}
+                </button>
+            @endforeach
         </div>
 
         <section
@@ -144,7 +142,7 @@
                                                 type="submit"
                                                 aria-label="Remove {{ $relation->name }}"
                                                 title="Remove {{ $relation->name }}"
-                                                class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-rose-300"
+                                                class="btn-icon-sm text-slate-400 hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-rose-300"
                                             >
                                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                     <path d="M18 6 6 18M6 6l12 12" />
@@ -235,7 +233,7 @@
             <dialog
                 id="attendance-history"
                 aria-labelledby="attendance-history-title"
-                class="m-auto w-[min(40rem,calc(100vw-2rem))] max-h-[85vh] rounded-2xl border border-slate-300/60 bg-white/95 p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/95 dark:text-white"
+                class="dialog w-[min(40rem,calc(100vw-2rem))] max-h-[85vh]"
             >
                 <div class="flex items-start justify-between gap-4 border-b border-slate-300/40 px-5 py-4 dark:border-white/10">
                     <div>
@@ -251,7 +249,7 @@
                         type="button"
                         data-history-close
                         aria-label="Close history"
-                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
+                        class="btn-icon-sm text-slate-400 hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
                     >
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M18 6 6 18M6 6l12 12" />
@@ -588,7 +586,7 @@
                     aria-labelledby="ticket-resend-title"
                     data-ticket-resend-confirm
                     data-resend-route-template="{{ route('participants.tickets.resend', [$participant, '__TICKET__']) }}"
-                    class="m-auto w-[min(28rem,calc(100vw-2rem))] max-h-[85vh] rounded-2xl border border-slate-300/60 bg-white/95 p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/95 dark:text-white"
+                    class="dialog w-[min(28rem,calc(100vw-2rem))] max-h-[85vh]"
                 >
                     <form method="POST" class="p-5" id="ticket-resend-dialog-form">
                         @csrf
@@ -602,7 +600,7 @@
                                 type="button"
                                 data-ticket-resend-cancel
                                 aria-label="Close resend dialog"
-                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
+                                class="btn-icon-sm text-slate-400 hover:bg-slate-500/10 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-slate-200"
                             >
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M18 6 6 18M6 6l12 12" />
@@ -635,7 +633,7 @@
                     aria-describedby="ticket-deactivate-description"
                     data-ticket-deactivate-confirm
                     data-deactivate-route-template="{{ route('participants.tickets.deactivate', [$participant, '__TICKET__']) }}"
-                    class="m-auto w-[min(28rem,calc(100vw-2rem))] max-h-[85vh] rounded-2xl border border-rose-300/60 bg-white/95 p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm dark:border-rose-400/20 dark:bg-slate-900/95 dark:text-white"
+                    class="dialog dialog-danger w-[min(28rem,calc(100vw-2rem))] max-h-[85vh]"
                 >
                     <div class="flex gap-4 p-5">
                         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-300">

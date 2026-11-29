@@ -494,7 +494,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const setTab = (name) => {
             tabs.forEach((tab) => {
-                tab.setAttribute('aria-selected', tab.dataset.paymentFormTab === name ? 'true' : 'false');
+                const isActive = tab.dataset.paymentFormTab === name;
+
+                tab.setAttribute('aria-selected', String(isActive));
+                tab.classList.toggle('tab-button-active', isActive);
             });
 
             panels.forEach((panel) => {
