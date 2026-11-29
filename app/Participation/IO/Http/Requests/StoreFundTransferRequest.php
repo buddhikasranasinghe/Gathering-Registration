@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Participation\IO\Http\Requests;
 
 use App\Identity\Entities\User;
+use App\Operations\Entities\Activity;
+use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\FundTransferMethod;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -25,9 +27,11 @@ class StoreFundTransferRequest extends FormRequest
     {
         return [
             'to_user_id' => ['required', 'integer', Rule::exists('users', 'id')],
+            'activity_id' => ['nullable', 'integer', Rule::exists('activities', 'id')],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'method' => ['required', Rule::in(FundTransferMethod::values())],
             'reference' => ['nullable', 'string', 'max:255'],
+            'receipt' => ['nullable', 'file', 'mimes:'.FundTransfer::RECEIPT_MIMES, 'max:5120'],
             'note' => ['nullable', 'string', 'max:1000'],
             'handed_over_at' => ['required', 'date_format:Y-m-d'],
         ];
@@ -40,7 +44,7 @@ class StoreFundTransferRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->hasAny(['to_user_id', 'amount'])) {
+                if ($validator->errors()->hasAny(['to_user_id', 'activity_id'])) {
                     return;
                 }
 
@@ -58,6 +62,18 @@ class StoreFundTransferRequest extends FormRequest
 
                 if (! $recipient->isMainTreasurer() && ! $recipient->organisedActivities()->exists()) {
                     $validator->errors()->add('to_user_id', 'Choose the Main Treasurer or an organiser.');
+
+                    return;
+                }
+
+                if ($recipient->isMainTreasurer()) {
+                    return;
+                }
+
+                $activity = Activity::query()->find($this->integer('activity_id'));
+
+                if ($activity === null || ! $activity->hasOrganiser($recipient)) {
+                    $validator->errors()->add('activity_id', 'Choose an activity that this organiser is organising.');
                 }
             },
         ];

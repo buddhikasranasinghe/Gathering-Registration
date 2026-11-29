@@ -26,6 +26,8 @@ class RejectFundTransferController extends Controller
 
         $transfers->reject($fundTransfer, $user);
 
-        return redirect()->back()->with('status', 'Handover rejected.');
+        return redirect()
+            ->to($transfers->destinationFor($fundTransfer, $user))
+            ->with('status', 'Handover rejected.');
     }
 }

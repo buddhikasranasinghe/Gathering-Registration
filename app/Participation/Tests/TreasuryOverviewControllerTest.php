@@ -30,15 +30,38 @@ final class TreasuryOverviewControllerTest extends TestCase
         $response = $this->actingAs(User::factory()->superAdmin()->create())->get(route('treasury.index'));
 
         $response->assertOk();
-        $response->assertSeeText('Batch breakdown');
-        $response->assertSeeText('Forty');
+        $response->assertSeeText('Action required');
+        $response->assertSeeText('Cash position');
         $response->assertSeeText('4,000.00');
+        $response->assertDontSeeText('Batch snapshot');
+        $response->assertDontSeeText('Batch breakdown');
+        $response->assertDontSeeText('Recent handovers');
+        $response->assertDontSeeText('View all handovers');
         $response->assertDontSeeText('Recent payments');
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['participants'] === 1
             && $totals['expected'] === 4000.0
             && $totals['collected'] === 4000.0
             && $totals['remaining'] === 0.0);
         $response->assertViewHas('batches', fn ($batches): bool => $batches->firstWhere('name', 'Forty')['settled'] === 1);
+    }
+
+    #[Test]
+    public function test_batches_section_shows_the_full_batch_breakdown(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create(['name' => 'Forty']);
+        $participant = Participant::factory()->create(['batch_id' => $batch->id]);
+        Payment::factory()->for($participant)->create(['amount' => '4000.00']);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('treasury.index', ['section' => 'batches']));
+
+        $response->assertOk();
+        $response->assertSeeText('Batch breakdown');
+        $response->assertSeeText('Forty');
+        $response->assertSeeText('4,000.00');
+        $response->assertViewHas('section', 'batches');
     }
 
     #[Test]
@@ -66,7 +89,8 @@ final class TreasuryOverviewControllerTest extends TestCase
         $activity = Activity::factory()->create(['name' => 'Morning Snack', 'budget_amount' => 50000]);
         ActivityExpense::factory()->for($activity)->create(['amount' => '2000.00']);
 
-        $response = $this->actingAs(User::factory()->superAdmin()->create())->get(route('treasury.index'));
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('treasury.index', ['section' => 'activity']));
 
         $response->assertOk();
         $response->assertSeeText('Activity funds');
@@ -86,7 +110,8 @@ final class TreasuryOverviewControllerTest extends TestCase
         $activity = Activity::factory()->create(['name' => 'Lunch', 'budget_amount' => 30000]);
         ActivityExpense::factory()->for($activity)->create(['amount' => '5000.00']);
 
-        $response = $this->actingAs(User::factory()->mainTreasurer()->create())->get(route('treasury.index'));
+        $response = $this->actingAs(User::factory()->mainTreasurer()->create())
+            ->get(route('treasury.index', ['section' => 'activity']));
 
         $response->assertOk();
         $response->assertSeeText('Activity funds');
@@ -164,13 +189,73 @@ final class TreasuryOverviewControllerTest extends TestCase
     }
 
     #[Test]
-    public function test_overview_defaults_to_the_needs_attention_tab(): void
+    public function test_treasury_defaults_to_the_overview_section(): void
     {
         $response = $this->actingAs(User::factory()->mainTreasurer()->create())->get(route('treasury.index'));
 
         $response->assertOk();
-        $response->assertSeeText('Needs attention');
+        $response->assertSeeText('Action required');
+        $response->assertSeeText('All recorded payments');
+        $response->assertSeeText('Still to be collected');
+        $response->assertSeeText('Collected above the expected amount');
+        $response->assertDontSeeText('Needs attention');
+        $response->assertViewHas('section', 'overview');
         $response->assertViewHas('filters', fn (array $filters): bool => $filters['activeTab'] === 'attention');
+    }
+
+    #[Test]
+    public function test_handovers_section_defaults_to_send_and_offers_a_receive_tab(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+
+        $sendResponse = $this->actingAs($mainTreasurer)
+            ->get(route('treasury.index', ['section' => 'handovers']));
+
+        $sendResponse->assertOk();
+        $sendResponse->assertSeeText('Send');
+        $sendResponse->assertSeeText('Receive');
+        $sendResponse->assertSeeText('Send money');
+        $sendResponse->assertDontSeeText('All recorded payments');
+        $sendResponse->assertDontSeeText('Still to be collected');
+        $sendResponse->assertDontSeeText('Collected above the expected amount');
+        $sendResponse->assertViewHas('direction', 'send');
+
+        $receiveResponse = $this->actingAs($mainTreasurer)
+            ->get(route('treasury.index', ['section' => 'handovers', 'direction' => 'receive']));
+
+        $receiveResponse->assertOk();
+        $receiveResponse->assertSeeText('Money received');
+        $receiveResponse->assertViewHas('direction', 'receive');
+
+        $this->actingAs($mainTreasurer)
+            ->get(route('treasury.index', ['section' => 'handovers', 'direction' => 'unknown']))
+            ->assertViewHas('direction', 'send');
+    }
+
+    #[Test]
+    public function test_unknown_treasury_section_falls_back_to_overview(): void
+    {
+        $response = $this->actingAs(User::factory()->mainTreasurer()->create())
+            ->get(route('treasury.index', ['section' => 'unknown']));
+
+        $response->assertOk();
+        $response->assertSeeText('Action required');
+        $response->assertViewHas('section', 'overview');
+    }
+
+    #[Test]
+    public function test_legacy_participant_tab_opens_the_participants_section(): void
+    {
+        $response = $this->actingAs(User::factory()->mainTreasurer()->create())
+            ->get(route('treasury.index', ['tab' => 'attention']));
+
+        $response->assertOk();
+        $response->assertSeeText('Needs attention');
+        $response->assertSee('>Total ticket price</th>', false);
+        $response->assertDontSeeText('All recorded payments');
+        $response->assertDontSeeText('Still to be collected');
+        $response->assertDontSeeText('Collected above the expected amount');
+        $response->assertViewHas('section', 'participants');
     }
 
     #[Test]
@@ -189,7 +274,7 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('name="attention_batch"', false);
-        $this->assertSame(2, substr_count((string) $response->getContent(), '>Status</th>'));
+        $response->assertDontSee('>Status</th>', false);
         $response->assertSeeText('Ada Settled');
         $response->assertDontSeeText('Grace Settled');
         $response->assertViewHas('settled', fn ($rows): bool => $rows->count() === 1
@@ -211,7 +296,7 @@ final class TreasuryOverviewControllerTest extends TestCase
         $response->assertOk();
         $response->assertSee('>Total ticket price</th>', false);
         $response->assertDontSee('>Reason</th>', false);
-        $this->assertSame(1, substr_count((string) $response->getContent(), '>Refundable</th>'));
+        $response->assertDontSee('>Refundable</th>', false);
         $response->assertSeeText('Ada Owed');
         $response->assertDontSeeText('Grace Owed');
         $response->assertViewHas('attention', fn ($rows): bool => $rows->count() === 1

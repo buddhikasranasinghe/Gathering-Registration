@@ -6,6 +6,7 @@ namespace App\Participation\Entities;
 
 use App\Audit\Concerns\AuditsActivity;
 use App\Identity\Entities\User;
+use App\Operations\Entities\Activity;
 use Database\Factories\FundTransferFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -16,6 +17,8 @@ use RuntimeException;
 
 #[Fillable([
     'batch_id',
+    'activity_id',
+    'direction',
     'from_user_id',
     'to_user_id',
     'from_user_name',
@@ -23,6 +26,7 @@ use RuntimeException;
     'amount',
     'method',
     'reference',
+    'receipt_path',
     'note',
     'handed_over_at',
     'status',
@@ -34,6 +38,10 @@ class FundTransfer extends Model
 {
     /** @use HasFactory<FundTransferFactory> */
     use AuditsActivity, HasFactory;
+
+    public const RECEIPT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif';
+
+    public const RECEIPT_MIMES = 'pdf,jpg,jpeg,png,heic,heif';
 
     protected static function booted(): void
     {
@@ -57,6 +65,7 @@ class FundTransfer extends Model
             'amount' => 'decimal:2',
             'method' => FundTransferMethod::class,
             'status' => FundTransferStatus::class,
+            'direction' => FundTransferDirection::class,
             'handed_over_at' => 'date',
             'confirmed_at' => 'datetime',
         ];
@@ -68,6 +77,14 @@ class FundTransfer extends Model
     public function batch(): BelongsTo
     {
         return $this->belongsTo(Batch::class);
+    }
+
+    /**
+     * @return BelongsTo<Activity, $this>
+     */
+    public function activity(): BelongsTo
+    {
+        return $this->belongsTo(Activity::class);
     }
 
     /**
@@ -99,9 +116,24 @@ class FundTransfer extends Model
         return $this->status === FundTransferStatus::Pending;
     }
 
+    public function hasReceipt(): bool
+    {
+        return $this->receipt_path !== null && $this->receipt_path !== '';
+    }
+
     public function isConfirmed(): bool
     {
         return $this->status === FundTransferStatus::Confirmed;
+    }
+
+    public function isPendingFor(User $user): bool
+    {
+        return $this->isPending() && $this->to_user_id === $user->getKey();
+    }
+
+    public function wasSentBy(User $user): bool
+    {
+        return $this->from_user_id === $user->getKey();
     }
 
     public function fromUserName(): string

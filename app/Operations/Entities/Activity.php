@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'agreed_amount',
     'vendor_id',
     'notes',
+    'completed_at',
+    'completed_by',
     'created_by',
 ])]
 #[UseFactory(ActivityFactory::class)]
@@ -39,6 +41,7 @@ class Activity extends Model
             'scheduled_at' => 'date',
             'budget_amount' => 'decimal:2',
             'agreed_amount' => 'decimal:2',
+            'completed_at' => 'datetime',
         ];
     }
 
@@ -56,6 +59,19 @@ class Activity extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function completedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'completed_by');
+    }
+
+    public function isCompleted(): bool
+    {
+        return $this->completed_at !== null;
     }
 
     /**

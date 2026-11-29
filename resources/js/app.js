@@ -205,6 +205,44 @@ document.addEventListener('DOMContentLoaded', () => {
         updateFileSummary(input);
     });
 
+    document.querySelectorAll('[data-fund-transfer-method]').forEach((select) => {
+        const form = select.closest('form');
+        const wrapper = form?.querySelector('[data-fund-transfer-receipt]');
+        const input = wrapper?.querySelector('input[type="file"]');
+
+        if (! wrapper || ! input) {
+            return;
+        }
+
+        const syncReceiptField = () => {
+            const showReceipt = select.value === 'bank_transfer';
+
+            wrapper.hidden = ! showReceipt;
+            input.disabled = ! showReceipt;
+
+            if (showReceipt) {
+                return;
+            }
+
+            input.value = '';
+            input.setCustomValidity('');
+            input.removeAttribute('aria-invalid');
+
+            const summary = input.dataset.fileSummary
+                ? document.getElementById(input.dataset.fileSummary)
+                : null;
+
+            if (summary) {
+                summary.hidden = true;
+                summary.textContent = '';
+                summary.classList.remove('file-summary-error');
+            }
+        };
+
+        select.addEventListener('change', syncReceiptField);
+        syncReceiptField();
+    });
+
     document.querySelectorAll('[data-tabs]').forEach((group) => {
         const tabs = Array.from(group.querySelectorAll('[data-tab]'));
         const panels = Array.from(group.querySelectorAll('[data-panel]'));

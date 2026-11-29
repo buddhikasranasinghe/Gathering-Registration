@@ -31,7 +31,11 @@ final class TreasuryBatchControllerTest extends TestCase
         $response->assertSeeText('4,000.00');
         $response->assertDontSee('name="attention_batch"', false);
         $response->assertDontSeeText('Activity funds');
+        $response->assertDontSeeText('All recorded payments');
+        $response->assertDontSeeText('Still to be collected');
+        $response->assertDontSeeText('Collected above the expected amount');
         $response->assertViewHas('batch', fn (Batch $viewBatch): bool => $viewBatch->is($batch));
+        $response->assertViewHas('section', 'participants');
         $response->assertViewHas('filters', fn (array $filters): bool => $filters['activeTab'] === 'settled');
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['participants'] === 1
             && $totals['expected'] === 4000.0
@@ -55,10 +59,58 @@ final class TreasuryBatchControllerTest extends TestCase
         $response->assertOk();
         $response->assertSeeText('Treasurer — 40');
         $response->assertSeeText('Back to home');
+        $response->assertSeeText('All recorded payments');
+        $response->assertSeeText('Still to be collected');
+        $response->assertSeeText('Collected above the expected amount');
         $response->assertDontSeeText('Back to treasury');
         $response->assertDontSeeText('Open roster');
         $response->assertDontSeeText('Recent payments');
         $response->assertDontSeeText('Activity funds');
+        $response->assertViewHas('section', 'overview');
+    }
+
+    #[Test]
+    public function test_batch_handovers_section_shows_send_and_receive_tabs(): void
+    {
+        $batch = Batch::factory()->create();
+        $treasurer = User::factory()->admin()->create(['batch_id' => $batch->id]);
+
+        $sendResponse = $this->actingAs($treasurer)->get(route('treasury.batches.show', [
+            'batch' => $batch,
+            'section' => 'handovers',
+        ]));
+
+        $sendResponse->assertOk();
+        $sendResponse->assertSeeText('Send');
+        $sendResponse->assertSeeText('Receive');
+        $sendResponse->assertSeeText('Record handover');
+        $sendResponse->assertDontSeeText('All recorded payments');
+        $sendResponse->assertDontSeeText('Still to be collected');
+        $sendResponse->assertDontSeeText('Collected above the expected amount');
+        $sendResponse->assertViewHas('direction', 'send');
+
+        $receiveResponse = $this->actingAs($treasurer)->get(route('treasury.batches.show', [
+            'batch' => $batch,
+            'section' => 'handovers',
+            'direction' => 'receive',
+        ]));
+
+        $receiveResponse->assertOk();
+        $receiveResponse->assertSeeText('Money received');
+        $receiveResponse->assertViewHas('direction', 'receive');
+    }
+
+    #[Test]
+    public function test_unknown_batch_treasury_section_falls_back_to_overview(): void
+    {
+        $batch = Batch::factory()->create(['name' => '40']);
+
+        $response = $this->actingAs(User::factory()->admin()->create(['batch_id' => $batch->id]))
+            ->get(route('treasury.batches.show', ['batch' => $batch, 'section' => 'unknown']));
+
+        $response->assertOk();
+        $response->assertSeeText('Action required');
+        $response->assertViewHas('section', 'overview');
     }
 
     #[Test]

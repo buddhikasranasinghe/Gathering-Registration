@@ -8,6 +8,7 @@ use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Participation\Entities\Batch;
 use App\Participation\Services\FundTransferService;
+use App\Participation\Services\TreasuryPageSections;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ class TreasuryBatchController extends Controller
         TreasuryReportService $reports,
         TreasuryParticipantFilters $filters,
         FundTransferService $transfers,
+        TreasuryPageSections $sections,
     ): View {
         /** @var User $user */
         $user = $request->user();
@@ -49,6 +51,9 @@ class TreasuryBatchController extends Controller
                 'attention_page',
             ),
             'filters' => $viewFilters,
+            'section' => $sections->batch($request),
+            'direction' => $sections->handoverDirection($request),
+            'activities' => $transfers->activities(),
         ]);
     }
 }

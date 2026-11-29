@@ -87,7 +87,7 @@ class ActivityController extends Controller
             ->with('status', $activity->name.' was created.');
     }
 
-    public function show(Request $request, Activity $activity): View
+    public function show(Request $request, Activity $activity, FundTransferService $transfers): View
     {
         $user = $request->user();
 
@@ -102,12 +102,21 @@ class ActivityController extends Controller
             'documents.uploadedBy',
         ]);
 
+        $activityFunds = $transfers->forActivity(
+            $activity,
+            $user->canManageOperations() ? null : $user,
+        );
+
         return view('operations.activities.show', [
             'activity' => $activity,
             'paymentHistory' => $this->paymentHistory($activity),
             'canManage' => $user->canManageOperations(),
             'canEditPayments' => $user->canWorkOnActivity($activity),
             'users' => $user->canManageOperations() ? $this->assignableUsers($activity) : collect(),
+            'activityFunds' => $activityFunds,
+            'returnRecipients' => $transfers->returnRecipients()
+                ->reject(fn (User $recipient): bool => $recipient->is($user))
+                ->values(),
         ]);
     }
 

@@ -6,23 +6,29 @@ namespace App\Participation\Services;
 
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
+use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferDirection;
 use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 final class FundTransferService
 {
+    public function __construct(private readonly FundTransferReceiptStorage $receipts) {}
+
     /**
-     * Users who may receive a handover: the Main Treasurer or any organiser.
+     * Users who may receive a batch handover: the Main Treasurer or any organiser.
      *
      * @return Collection<int, User>
      */
@@ -33,44 +39,221 @@ final class FundTransferService
                 $query->where('role', UserRole::MainTreasurer->value)
                     ->orWhereHas('organisedActivities');
             })
+            ->with('batch:id,name')
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'name', 'role']);
+            ->get(['id', 'name', 'role', 'batch_id']);
     }
 
     /**
-     * @param  array{toUserId: int, amount: float, method: FundTransferMethod, reference: ?string, note: ?string, handedOverAt: DateTimeInterface}  $data
+     * Users the Main Treasurer may pay: batch treasurers and organisers.
+     *
+     * @return Collection<int, User>
+     */
+    public function mainRecipients(): Collection
+    {
+        return User::query()
+            ->where(function (Builder $query): void {
+                $query->where('role', UserRole::Admin->value)
+                    ->orWhereHas('organisedActivities');
+            })
+            ->with('batch:id,name')
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'role', 'batch_id']);
+    }
+
+    /**
+     * Users an organiser may return leftover activity money to.
+     *
+     * @return Collection<int, User>
+     */
+    public function returnRecipients(): Collection
+    {
+        return User::query()
+            ->where(function (Builder $query): void {
+                $query->where('role', UserRole::MainTreasurer->value)
+                    ->orWhere(function (Builder $admin): void {
+                        $admin->where('role', UserRole::Admin->value)
+                            ->whereNotNull('batch_id');
+                    });
+            })
+            ->with('batch:id,name')
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'role', 'batch_id']);
+    }
+
+    /**
+     * @return Collection<int, Activity>
+     */
+    public function activities(): Collection
+    {
+        return Activity::query()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name']);
+    }
+
+    /**
+     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
      */
     public function create(Batch $batch, User $from, array $data): FundTransfer
     {
         $to = User::query()->findOrFail($data['toUserId']);
+        $activity = $data['activityId'] === null
+            ? null
+            : Activity::query()->findOrFail($data['activityId']);
+        $direction = $this->batchDirectionFor($to, $activity);
+
+        if ($to->getKey() === $from->getKey()) {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'You cannot hand money over to yourself.',
+            ]);
+        }
 
         /**
          * @throws Throwable
          */
-        return DB::transaction(function () use ($batch, $from, $to, $data): FundTransfer {
+        return DB::transaction(function () use ($batch, $from, $to, $activity, $direction, $data): FundTransfer {
             Batch::query()->whereKey($batch->getKey())->lockForUpdate()->firstOrFail();
 
-            $balance = $this->balanceInHand($batch);
-
-            if ($data['amount'] > $balance) {
+            if ($data['amount'] > $this->balanceInHand($batch)) {
                 throw ValidationException::withMessages([
                     'amount' => 'This amount is more than the batch balance in hand.',
                 ]);
             }
 
-            return FundTransfer::query()->create([
-                'batch_id' => $batch->getKey(),
-                'from_user_id' => $from->getKey(),
-                'to_user_id' => $to->getKey(),
-                'from_user_name' => $from->name,
-                'to_user_name' => $to->name,
-                'amount' => $data['amount'],
-                'method' => $data['method'],
-                'reference' => $data['reference'],
-                'note' => $data['note'],
-                'handed_over_at' => $data['handedOverAt']->format('Y-m-d'),
-                'status' => FundTransferStatus::Pending,
+            return $this->recordTransfer([
+                'batchId' => $batch->getKey(),
+                'activityId' => $activity?->getKey(),
+                'direction' => $direction,
+                'from' => $from,
+                'to' => $to,
+                ...$data,
+            ]);
+        });
+    }
+
+    /**
+     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     */
+    public function createFromMain(User $from, array $data): FundTransfer
+    {
+        $to = User::query()->findOrFail($data['toUserId']);
+        $activity = $data['activityId'] === null
+            ? null
+            : Activity::query()->findOrFail($data['activityId']);
+
+        if ($to->getKey() === $from->getKey()) {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'You cannot send money to yourself.',
+            ]);
+        }
+
+        if ($to->isBatchScoped() && $to->batch_id !== null) {
+            $direction = FundTransferDirection::MainToBatch;
+            $batchId = $to->batch_id;
+            $activityId = null;
+        } elseif ($to->organisedActivities()->exists()) {
+            if ($activity === null || ! $activity->hasOrganiser($to)) {
+                throw ValidationException::withMessages([
+                    'activity_id' => 'Choose an activity that this organiser is organising.',
+                ]);
+            }
+
+            $direction = FundTransferDirection::MainToOrganiser;
+            $batchId = null;
+            $activityId = $activity->getKey();
+        } else {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'Choose a batch treasurer or an organiser.',
+            ]);
+        }
+
+        /**
+         * @throws Throwable
+         */
+        return DB::transaction(function () use ($from, $to, $direction, $batchId, $activityId, $data): FundTransfer {
+            User::query()->whereKey($from->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($data['amount'] > $this->mainBalanceInHand()) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This amount is more than the Main Treasury balance in hand.',
+                ]);
+            }
+
+            return $this->recordTransfer([
+                'batchId' => $batchId,
+                'activityId' => $activityId,
+                'direction' => $direction,
+                'from' => $from,
+                'to' => $to,
+                ...$data,
+            ]);
+        });
+    }
+
+    /**
+     * @param  array{toUserId: int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     */
+    public function createFromActivity(Activity $activity, User $from, array $data): FundTransfer
+    {
+        $to = User::query()->findOrFail($data['toUserId']);
+
+        if ($to->getKey() === $from->getKey()) {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'You cannot hand money over to yourself.',
+            ]);
+        }
+
+        if (! $activity->isCompleted()) {
+            throw ValidationException::withMessages([
+                'activity' => 'Mark the activity as completed before returning money.',
+            ]);
+        }
+
+        $isOrganiser = $activity->hasOrganiser($from);
+
+        if (! $isOrganiser && ! $from->canManageOperations()) {
+            throw ValidationException::withMessages([
+                'activity' => 'You do not organise this activity.',
+            ]);
+        }
+
+        if ($to->isMainTreasurer()) {
+            $direction = FundTransferDirection::OrganiserToMain;
+            $batchId = null;
+        } elseif ($to->isBatchScoped() && $to->batch_id !== null) {
+            $direction = FundTransferDirection::OrganiserToBatch;
+            $batchId = $to->batch_id;
+        } else {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'Choose the Main Treasurer or a batch treasurer.',
+            ]);
+        }
+
+        /**
+         * @throws Throwable
+         */
+        return DB::transaction(function () use ($activity, $from, $to, $direction, $batchId, $isOrganiser, $data): FundTransfer {
+            Activity::query()->whereKey($activity->getKey())->lockForUpdate()->firstOrFail();
+
+            $available = $this->availableForActivity($activity, $isOrganiser ? $from : null);
+
+            if ($data['amount'] > $available) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This amount is more than the balance available for this activity.',
+                ]);
+            }
+
+            return $this->recordTransfer([
+                'batchId' => $batchId,
+                'activityId' => $activity->getKey(),
+                'direction' => $direction,
+                'from' => $from,
+                'to' => $to,
+                ...$data,
             ]);
         });
     }
@@ -100,56 +283,62 @@ final class FundTransferService
     }
 
     /**
-     * @return array{collected: float, handedOver: float, pending: float, inHand: float, history: Collection<int, FundTransfer>}
+     * @return array{collected: float, handedOver: float, received: float, pending: float, incomingPending: float, inHand: float, history: Collection<int, FundTransfer>, sent: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>}
      */
     public function forBatch(Batch $batch): array
     {
-        $history = FundTransfer::query()
-            ->where('batch_id', $batch->getKey())
-            ->with([
-                'fromUser:id,name',
-                'toUser:id,name',
-                'confirmedBy:id,name',
-            ])
-            ->orderByDesc('handed_over_at')
-            ->orderByDesc('id')
-            ->get();
+        $history = $this->transfersForBatch($batch->getKey());
+        $sent = $history->filter(fn (FundTransfer $transfer): bool => $this->matches(
+            $transfer->direction,
+            FundTransferDirection::batchOutflows(),
+        ));
+        $incoming = $history->filter(fn (FundTransfer $transfer): bool => $this->matches(
+            $transfer->direction,
+            FundTransferDirection::batchInflows(),
+        ));
 
         $collected = $this->collectedFor($batch);
-        $handedOver = round((float) $history->where('status', FundTransferStatus::Confirmed)->sum('amount'), 2);
+        $handedOver = $this->sum($sent, FundTransferStatus::Confirmed);
+        $received = $this->sum($incoming, FundTransferStatus::Confirmed);
 
         return [
             'collected' => $collected,
             'handedOver' => $handedOver,
-            'pending' => round((float) $history->where('status', FundTransferStatus::Pending)->sum('amount'), 2),
-            'inHand' => round($collected - $handedOver, 2),
+            'received' => $received,
+            'pending' => $this->sum($sent, FundTransferStatus::Pending),
+            'incomingPending' => $this->sum($incoming, FundTransferStatus::Pending),
+            'inHand' => round($collected + $received - $handedOver, 2),
             'history' => $history,
+            'sent' => $sent->values(),
+            'incoming' => $incoming->values(),
         ];
     }
 
     /**
      * Add handover columns to the global batch breakdown and collect pending handovers.
      *
-     * @param  Collection<int, array<string, mixed>>  $batchRows
-     * @return array{batches: Collection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float}, pending: Collection<int, FundTransfer>}
+     * @param  SupportCollection<int, array<string, mixed>>  $batchRows
+     * @return array{batches: SupportCollection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float, withMain: float, withOrganisers: float, returned: float}, pending: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>, outgoing: Collection<int, FundTransfer>, history: Collection<int, FundTransfer>}
      */
-    public function overview(Collection $batchRows): array
+    public function overview(SupportCollection $batchRows): array
     {
-        $sums = FundTransfer::query()
-            ->get(['batch_id', 'status', 'amount'])
-            ->groupBy('batch_id');
+        $transfers = FundTransfer::query()
+            ->get(['id', 'batch_id', 'activity_id', 'direction', 'status', 'amount']);
 
         $batches = $batchRows
-            ->map(function (array $row) use ($sums): array {
+            ->map(function (array $row) use ($transfers): array {
                 $batchId = $row['batchId'] ?? null;
-                $batchSums = $batchId === null ? collect() : $sums->get($batchId, collect());
-                $handedOver = round((float) $batchSums->where('status', FundTransferStatus::Confirmed)->sum('amount'), 2);
+                $batchTransfers = $batchId === null ? collect() : $transfers->where('batch_id', $batchId);
+                $handedOver = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchOutflows());
+                $received = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchInflows());
 
                 return [
                     ...$row,
                     'handedOver' => $handedOver,
-                    'pendingHandover' => round((float) $batchSums->where('status', FundTransferStatus::Pending)->sum('amount'), 2),
-                    'inHand' => round((float) $row['collected'] - $handedOver, 2),
+                    'received' => $received,
+                    'pendingHandover' => $this->sum($batchTransfers, FundTransferStatus::Pending, FundTransferDirection::batchOutflows()),
+                    'incomingPending' => $this->sum($batchTransfers, FundTransferStatus::Pending, FundTransferDirection::batchInflows()),
+                    'inHand' => round((float) $row['collected'] + $received - $handedOver, 2),
                 ];
             })
             ->values();
@@ -160,8 +349,30 @@ final class FundTransferService
                 'handedOver' => round((float) $batches->sum('handedOver'), 2),
                 'pending' => round((float) $batches->sum('pendingHandover'), 2),
                 'inHand' => round((float) $batches->sum('inHand'), 2),
+                'withMain' => $this->mainBalanceInHand($transfers),
+                'withOrganisers' => $this->organiserCashHeld($transfers),
+                'returned' => $this->returnedTotal($transfers),
             ],
             'pending' => $this->pendingTransfers(),
+            'incoming' => $this->transfersFor(FundTransferDirection::mainInflows()),
+            'outgoing' => $this->transfersFor(FundTransferDirection::mainOutflows()),
+            'history' => $this->allTransfers(),
+        ];
+    }
+
+    /**
+     * @return array{received: float, returned: float, spent: float, available: float, history: Collection<int, FundTransfer>}
+     */
+    public function forActivity(Activity $activity, ?User $organiser = null): array
+    {
+        [$received, $returned, $spent] = $this->activityAmounts($activity, $organiser);
+
+        return [
+            'received' => $received,
+            'returned' => $returned,
+            'spent' => $spent,
+            'available' => round(max(0.0, $received - $returned - $spent), 2),
+            'history' => $this->transfersForActivity($activity->getKey(), $organiser),
         ];
     }
 
@@ -175,21 +386,301 @@ final class FundTransferService
             ->values();
     }
 
+    public function destinationFor(FundTransfer $fundTransfer, User $actor): string
+    {
+        $direction = $fundTransfer->wasSentBy($actor) ? 'send' : 'receive';
+        $batchId = $fundTransfer->batch_id ?? ($actor->isBatchScoped() ? $actor->batch_id : null);
+
+        if ($actor->isBatchScoped() && $batchId !== null) {
+            return route('treasury.batches.show', [
+                'batch' => $batchId,
+                'section' => 'handovers',
+                'direction' => $direction,
+            ]);
+        }
+
+        if ($actor->isMainTreasurer()) {
+            return route('treasury.index', ['section' => 'handovers', 'direction' => $direction]);
+        }
+
+        if ($actor->isSuperAdmin()) {
+            if ($batchId !== null && ! $this->matches($fundTransfer->direction, FundTransferDirection::mainOutflows())) {
+                return route('treasury.batches.show', [
+                    'batch' => $batchId,
+                    'section' => 'handovers',
+                    'direction' => $direction,
+                ]);
+            }
+
+            return route('treasury.index', ['section' => 'handovers', 'direction' => $direction]);
+        }
+
+        if ($fundTransfer->activity_id !== null) {
+            return route('operations.activities.show', $fundTransfer->activity_id);
+        }
+
+        return route('operations.activities.index');
+    }
+
+    public function canView(User $user, FundTransfer $fundTransfer): bool
+    {
+        if ($user->isSuperAdmin() || $user->isMainTreasurer()) {
+            return true;
+        }
+
+        if ($user->isBatchScoped()) {
+            return $fundTransfer->batch_id !== null
+                && $fundTransfer->batch_id === $user->batch_id;
+        }
+
+        if ($fundTransfer->from_user_id === $user->getKey()
+            || $fundTransfer->to_user_id === $user->getKey()) {
+            return true;
+        }
+
+        if ($fundTransfer->activity_id === null) {
+            return false;
+        }
+
+        return $fundTransfer->activity()
+            ->whereHas('organisers', fn (Builder $organisers) => $organisers->whereKey($user->getKey()))
+            ->exists();
+    }
+
+    public function mainBalanceInHand(?Collection $transfers = null): float
+    {
+        $transfers ??= FundTransfer::query()
+            ->get(['id', 'batch_id', 'activity_id', 'direction', 'status', 'amount']);
+
+        $incoming = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainInflows());
+        $outgoing = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainOutflows());
+
+        return round($incoming - $outgoing, 2);
+    }
+
+    public function availableForActivity(Activity $activity, ?User $organiser = null): float
+    {
+        [$received, $returned, $spent] = $this->activityAmounts($activity, $organiser);
+
+        return round(max(0.0, $received - $returned - $spent), 2);
+    }
+
+    public function returnedTotal(?Collection $transfers = null): float
+    {
+        $transfers ??= $this->transfersFor(FundTransferDirection::organiserOutflows());
+
+        return $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::organiserOutflows());
+    }
+
     /**
      * @return Collection<int, FundTransfer>
      */
     private function pendingTransfers(): Collection
     {
-        return FundTransfer::query()
+        return $this->transferQuery()
             ->where('status', FundTransferStatus::Pending)
-            ->with([
-                'batch:id,name',
-                'fromUser:id,name',
-                'toUser:id,name',
-            ])
             ->orderBy('handed_over_at')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * @return Collection<int, FundTransfer>
+     */
+    private function allTransfers(): Collection
+    {
+        return $this->transferQuery()
+            ->orderByDesc('handed_over_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @param  array<int, FundTransferDirection>  $directions
+     * @return Collection<int, FundTransfer>
+     */
+    private function transfersFor(array $directions): Collection
+    {
+        return $this->transferQuery()
+            ->whereIn('direction', $this->directionValues($directions))
+            ->orderByDesc('handed_over_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, FundTransfer>
+     */
+    private function transfersForBatch(int $batchId): Collection
+    {
+        return $this->transferQuery()
+            ->where('batch_id', $batchId)
+            ->orderByDesc('handed_over_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, FundTransfer>
+     */
+    private function transfersForActivity(int $activityId, ?User $organiser = null): Collection
+    {
+        return $this->transferQuery()
+            ->where('activity_id', $activityId)
+            ->when($organiser !== null, function (Builder $query) use ($organiser): void {
+                $query->where(function (Builder $involvingOrganiser) use ($organiser): void {
+                    $involvingOrganiser
+                        ->where('from_user_id', $organiser->getKey())
+                        ->orWhere('to_user_id', $organiser->getKey());
+                });
+            })
+            ->orderByDesc('handed_over_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    private function transferQuery(): Builder
+    {
+        return FundTransfer::query()->with([
+            'batch:id,name',
+            'activity:id,name',
+            'fromUser:id,name',
+            'toUser:id,name',
+            'confirmedBy:id,name',
+        ]);
+    }
+
+    /**
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private function activityAmounts(Activity $activity, ?User $organiser): array
+    {
+        $transfers = FundTransfer::query()
+            ->where('activity_id', $activity->getKey())
+            ->where('status', FundTransferStatus::Confirmed)
+            ->get(['direction', 'amount', 'from_user_id', 'to_user_id']);
+
+        $received = $transfers
+            ->filter(fn (FundTransfer $transfer): bool => $this->matches($transfer->direction, FundTransferDirection::organiserInflows())
+                && ($organiser === null || $transfer->to_user_id === $organiser->getKey()))
+            ->sum('amount');
+        $returned = $transfers
+            ->filter(fn (FundTransfer $transfer): bool => $this->matches($transfer->direction, FundTransferDirection::organiserOutflows())
+                && ($organiser === null || $transfer->from_user_id === $organiser->getKey()))
+            ->sum('amount');
+        $spent = $activity->paidAmount();
+
+        return [
+            round((float) $received, 2),
+            round((float) $returned, 2),
+            round($spent, 2),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, FundTransfer>  $transfers
+     */
+    private function organiserCashHeld(Collection $transfers): float
+    {
+        $activityIds = $transfers->pluck('activity_id')->filter()->unique();
+        $activities = Activity::query()
+            ->whereIn('id', $activityIds)
+            ->withSum('expenses', 'amount')
+            ->get(['id'])
+            ->keyBy('id');
+
+        $held = 0.0;
+
+        foreach ($activityIds as $activityId) {
+            $activityTransfers = $transfers->where('activity_id', $activityId);
+            $received = $this->sum($activityTransfers, FundTransferStatus::Confirmed, FundTransferDirection::organiserInflows());
+            $returned = $this->sum($activityTransfers, FundTransferStatus::Confirmed, FundTransferDirection::organiserOutflows());
+            $spent = (float) ($activities->get($activityId)?->getAttribute('expenses_sum_amount') ?? 0);
+
+            $held += max(0.0, $received - $returned - $spent);
+        }
+
+        return round($held, 2);
+    }
+
+    /**
+     * @param  SupportCollection<int, FundTransfer>  $transfers
+     * @param  array<int, FundTransferDirection>  $directions
+     */
+    private function sum(SupportCollection $transfers, FundTransferStatus $status, ?array $directions = null): float
+    {
+        return round((float) $transfers
+            ->filter(fn (FundTransfer $transfer): bool => $transfer->status === $status
+                && ($directions === null || $this->matches($transfer->direction, $directions)))
+            ->sum('amount'), 2);
+    }
+
+    private function matches(?FundTransferDirection $direction, array $directions): bool
+    {
+        return $direction !== null && in_array($direction, $directions, true);
+    }
+
+    /**
+     * @param  array<int, FundTransferDirection>  $directions
+     * @return array<int, string>
+     */
+    private function directionValues(array $directions): array
+    {
+        return array_map(static fn (FundTransferDirection $direction): string => $direction->value, $directions);
+    }
+
+    private function batchDirectionFor(User $to, ?Activity $activity): FundTransferDirection
+    {
+        if ($to->isMainTreasurer()) {
+            return FundTransferDirection::BatchToMain;
+        }
+
+        if (! $to->organisedActivities()->exists()) {
+            throw ValidationException::withMessages([
+                'to_user_id' => 'Choose the Main Treasurer or an organiser.',
+            ]);
+        }
+
+        if ($activity === null || ! $activity->hasOrganiser($to)) {
+            throw ValidationException::withMessages([
+                'activity_id' => 'Choose an activity that this organiser is organising.',
+            ]);
+        }
+
+        return FundTransferDirection::BatchToOrganiser;
+    }
+
+    /**
+     * @param  array{batchId: ?int, activityId: ?int, direction: FundTransferDirection, from: User, to: User, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     */
+    private function recordTransfer(array $data): FundTransfer
+    {
+        $receiptPath = $data['receipt'] === null
+            ? null
+            : $this->receipts->store($data['receipt']);
+
+        try {
+            return FundTransfer::query()->create([
+                'batch_id' => $data['batchId'],
+                'activity_id' => $data['activityId'],
+                'direction' => $data['direction'],
+                'from_user_id' => $data['from']->getKey(),
+                'to_user_id' => $data['to']->getKey(),
+                'from_user_name' => $data['from']->name,
+                'to_user_name' => $data['to']->name,
+                'amount' => $data['amount'],
+                'method' => $data['method'],
+                'reference' => $data['reference'],
+                'receipt_path' => $receiptPath,
+                'note' => $data['note'],
+                'handed_over_at' => $data['handedOverAt']->format('Y-m-d'),
+                'status' => FundTransferStatus::Pending,
+            ]);
+        } catch (Throwable $exception) {
+            $this->receipts->delete($receiptPath);
+
+            throw $exception;
+        }
     }
 
     private function balanceInHand(Batch $batch): float
@@ -198,9 +689,15 @@ final class FundTransferService
         $handedOver = (float) FundTransfer::query()
             ->where('batch_id', $batch->getKey())
             ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('direction', $this->directionValues(FundTransferDirection::batchOutflows()))
+            ->sum('amount');
+        $received = (float) FundTransfer::query()
+            ->where('batch_id', $batch->getKey())
+            ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('direction', $this->directionValues(FundTransferDirection::batchInflows()))
             ->sum('amount');
 
-        return round($collected - $handedOver, 2);
+        return round($collected + $received - $handedOver, 2);
     }
 
     private function collectedFor(Batch $batch): float

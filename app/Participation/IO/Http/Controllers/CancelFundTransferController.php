@@ -27,7 +27,7 @@ class CancelFundTransferController extends Controller
         $transfers->cancel($fundTransfer, $user);
 
         return redirect()
-            ->route('treasury.batches.show', $fundTransfer->batch_id)
+            ->to($transfers->destinationFor($fundTransfer, $user))
             ->with('status', 'Handover cancelled.');
     }
 }

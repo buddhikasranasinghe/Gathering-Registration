@@ -8,6 +8,7 @@ use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Operations\Services\ActivityFundsService;
 use App\Participation\Services\FundTransferService;
+use App\Participation\Services\TreasuryPageSections;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +23,7 @@ class TreasuryOverviewController extends Controller
         ActivityFundsService $funds,
         TreasuryParticipantFilters $filters,
         FundTransferService $transfers,
+        TreasuryPageSections $sections,
     ): View|RedirectResponse {
         /** @var User $user */
         $user = $request->user();
@@ -55,6 +57,12 @@ class TreasuryOverviewController extends Controller
                 'attention_page',
             ),
             'filters' => $viewFilters,
+            'section' => $sections->main($request),
+            'direction' => $sections->handoverDirection($request),
+            'mainRecipients' => $transfers->mainRecipients()
+                ->reject(fn (User $recipient): bool => $recipient->is($user))
+                ->values(),
+            'activities' => $transfers->activities(),
         ]);
     }
 }

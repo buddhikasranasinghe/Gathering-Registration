@@ -30,7 +30,11 @@ final class FundTransferTest extends TestCase
             $this->payload($recipient->id, '3000.00'),
         );
 
-        $response->assertRedirect(route('treasury.batches.show', $batch));
+        $response->assertRedirect(route('treasury.batches.show', [
+            'batch' => $batch,
+            'section' => 'handovers',
+            'direction' => 'send',
+        ]));
         $response->assertSessionHas('status', 'Handover recorded. The recipient must confirm it.');
 
         $transfer = FundTransfer::query()->sole();
@@ -52,11 +56,12 @@ final class FundTransferTest extends TestCase
     {
         [$batch, $treasurer] = $this->batchWithCollection(5000);
         $organiser = User::factory()->create(['name' => 'Kamala Silva']);
-        Activity::factory()->create()->organisers()->attach($organiser);
+        $activity = Activity::factory()->create();
+        $activity->organisers()->attach($organiser);
 
         $this->actingAs($treasurer)->post(
             route('fund-transfers.store', $batch),
-            $this->payload($organiser->id, 2500),
+            $this->payload($organiser->id, 2500, ['activity_id' => $activity->id]),
         )->assertRedirect();
 
         $transfer = FundTransfer::query()->sole();
@@ -214,7 +219,7 @@ final class FundTransferTest extends TestCase
 
         $response = $this->actingAs($recipient)->post(route('fund-transfers.confirm', $transfer));
 
-        $response->assertRedirect();
+        $response->assertRedirect(route('treasury.index', ['section' => 'handovers', 'direction' => 'receive']));
         $response->assertSessionHas('status', 'Handover confirmed.');
 
         $saved = $transfer->fresh();
@@ -258,7 +263,7 @@ final class FundTransferTest extends TestCase
 
         $response = $this->actingAs($transfer->toUser)->post(route('fund-transfers.reject', $transfer));
 
-        $response->assertRedirect();
+        $response->assertRedirect(route('treasury.index', ['section' => 'handovers', 'direction' => 'receive']));
         $response->assertSessionHas('status', 'Handover rejected.');
         $this->assertSame(FundTransferStatus::Rejected, $transfer->fresh()->status);
     }
@@ -270,7 +275,11 @@ final class FundTransferTest extends TestCase
 
         $response = $this->actingAs($transfer->fromUser)->post(route('fund-transfers.cancel', $transfer));
 
-        $response->assertRedirect(route('treasury.batches.show', $transfer->batch_id));
+        $response->assertRedirect(route('treasury.batches.show', [
+            'batch' => $transfer->batch_id,
+            'section' => 'handovers',
+            'direction' => 'send',
+        ]));
         $response->assertSessionHas('status', 'Handover cancelled.');
         $this->assertSame(FundTransferStatus::Cancelled, $transfer->fresh()->status);
     }
@@ -355,7 +364,8 @@ final class FundTransferTest extends TestCase
             'amount' => 500,
         ]);
 
-        $response = $this->actingAs($treasurer)->get(route('treasury.batches.show', $batch));
+        $response = $this->actingAs($treasurer)
+            ->get(route('treasury.batches.show', ['batch' => $batch, 'section' => 'handovers']));
 
         $response->assertOk();
         $response->assertSeeText('Record handover');
@@ -388,11 +398,12 @@ final class FundTransferTest extends TestCase
             'amount' => 500,
         ]);
 
-        $response = $this->actingAs($recipient)->get(route('treasury.index'));
+        $response = $this->actingAs($recipient)
+            ->get(route('treasury.index', ['section' => 'handovers', 'direction' => 'receive']));
 
         $response->assertOk();
-        $response->assertSeeText('Handed over');
-        $response->assertSeeText('In hand');
+        $response->assertSeeText('Sent by batches');
+        $response->assertSeeText('Confirmed balance in hand');
         $response->assertSeeText('Pending handovers');
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['handedOver'] === 2000.0
             && $handovers['totals']['pending'] === 500.0
@@ -421,7 +432,8 @@ final class FundTransferTest extends TestCase
         $response->assertSeeText('750.00');
         $response->assertViewHas('incomingTransfers', fn ($transfers): bool => $transfers->contains($transfer));
 
-        $this->post(route('fund-transfers.confirm', $transfer))->assertRedirect();
+        $this->post(route('fund-transfers.confirm', $transfer))
+            ->assertRedirect(route('operations.activities.index'));
 
         $this->assertSame(FundTransferStatus::Confirmed, $transfer->fresh()->status);
     }

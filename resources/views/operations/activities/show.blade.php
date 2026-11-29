@@ -12,6 +12,11 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <h1 class="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{{ $activity->name }}</h1>
+                    @if ($activity->isCompleted())
+                        <x-ui.badge tone="emerald">Completed</x-ui.badge>
+                    @else
+                        <x-ui.badge tone="neutral">Not completed</x-ui.badge>
+                    @endif
                     @if ($activity->isOverBudget())
                         <x-ui.badge tone="rose">Over budget</x-ui.badge>
                     @elseif ($activity->agreed_amount !== null && $stillToPay === 0.0)
@@ -27,7 +32,16 @@
             </div>
 
             @if ($canManage)
-                <x-ui.button :href="route('operations.activities.edit', $activity)" variant="secondary">Edit activity</x-ui.button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <form method="POST" action="{{ route('operations.activities.completion.toggle', $activity) }}">
+                        @csrf
+                        @method('PATCH')
+                        <x-ui.button type="submit" size="sm" variant="secondary">
+                            {{ $activity->isCompleted() ? 'Mark as not completed' : 'Mark as completed' }}
+                        </x-ui.button>
+                    </form>
+                    <x-ui.button :href="route('operations.activities.edit', $activity)" variant="secondary">Edit activity</x-ui.button>
+                </div>
             @endif
         </div>
     </div>
@@ -74,6 +88,15 @@
                     </tr>
                 </x-slot:footer>
             </x-payments.history>
+
+            <x-fund-transfers.list
+                title="Money movements"
+                :transfers="$activityFunds['history']"
+                :show-direction="true"
+                :show-actions="true"
+                class="mb-6"
+                empty-message="No money has been handed over for this activity yet."
+            />
 
             <x-ui.glass-card title="Add a payment" subtitle="Log an advance, final payment or other expense." padding="p-5 sm:p-6">
                 <form method="POST" action="{{ route('operations.activities.expenses.store', $activity) }}" enctype="multipart/form-data" class="space-y-4">
@@ -146,6 +169,46 @@
         </div>
 
         <div class="space-y-6">
+            <x-ui.glass-card title="Activity money" subtitle="Money received, spent and returned for this activity." padding="p-5">
+                <dl class="grid gap-3 sm:grid-cols-3">
+                    <div class="glass-soft p-3">
+                        <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Received</dt>
+                        <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['received'], 2) }}</dd>
+                    </div>
+                    <div class="glass-soft p-3">
+                        <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Returned</dt>
+                        <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['returned'], 2) }}</dd>
+                    </div>
+                    <div class="glass-soft p-3">
+                        <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Available</dt>
+                        <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['available'], 2) }}</dd>
+                    </div>
+                </dl>
+
+                @if (! $activity->isCompleted())
+                    <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                        Mark the activity as completed before returning leftover money.
+                    </p>
+                @elseif ($returnRecipients->isEmpty())
+                    <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                        Add a Main Treasurer or batch treasurer before returning leftover money.
+                    </p>
+                @else
+                    <div class="mt-4 border-t border-slate-200 pt-4 dark:border-white/10">
+                        <x-fund-transfers.send-form
+                            :action="route('operations.activities.returns.store', $activity)"
+                            :recipients="$returnRecipients"
+                            :activities="null"
+                            :available="$activityFunds['available']"
+                            id-prefix="activity-return"
+                            recipient-label="Return to"
+                            submit-label="Return leftover money"
+                            empty-message="There are no treasurers available yet."
+                        />
+                    </div>
+                @endif
+            </x-ui.glass-card>
+
             <x-ui.glass-card title="Organisers" subtitle="People who can log payments for this activity." padding="p-5">
                 @if ($activity->organisers->isEmpty())
                     <p class="text-sm text-slate-600 dark:text-slate-400">No organisers assigned yet.</p>

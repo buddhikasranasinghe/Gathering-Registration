@@ -2,13 +2,15 @@
     'title' => 'Handover history',
     'transfers' => [],
     'showBatch' => false,
+    'showActivity' => false,
+    'showDirection' => false,
     'showActions' => false,
     'emptyMessage' => 'No handovers recorded.',
 ])
 
 @php
     $transfers = collect($transfers);
-    $columnCount = 8 + ($showBatch ? 1 : 0) + ($showActions ? 1 : 0);
+    $columnCount = 9 + ($showBatch ? 1 : 0) + ($showActivity ? 1 : 0) + ($showDirection ? 1 : 0) + ($showActions ? 1 : 0);
 @endphp
 
 <section {{ $attributes->merge(['class' => 'glass overflow-hidden']) }}>
@@ -27,11 +29,18 @@
                     @if ($showBatch)
                         <th scope="col" class="px-4 py-3">Batch</th>
                     @endif
+                    @if ($showActivity)
+                        <th scope="col" class="px-4 py-3">Activity</th>
+                    @endif
+                    @if ($showDirection)
+                        <th scope="col" class="px-4 py-3">Movement</th>
+                    @endif
                     <th scope="col" class="px-4 py-3">From</th>
                     <th scope="col" class="px-4 py-3">To</th>
                     <th scope="col" class="px-4 py-3 text-right">Amount</th>
                     <th scope="col" class="px-4 py-3">Method</th>
                     <th scope="col" class="px-4 py-3">Reference</th>
+                    <th scope="col" class="px-4 py-3">Receipt</th>
                     <th scope="col" class="px-4 py-3">Status</th>
                     @if ($showActions)
                         <th scope="col" class="px-4 py-3 text-right">Actions</th>
@@ -49,6 +58,16 @@
                                 {{ $fundTransfer->batch?->name ?? '—' }}
                             </td>
                         @endif
+                        @if ($showActivity)
+                            <td class="px-4 py-3 text-slate-600 dark:text-slate-300">
+                                {{ $fundTransfer->activity?->name ?? '—' }}
+                            </td>
+                        @endif
+                        @if ($showDirection)
+                            <td class="px-4 py-3 text-slate-600 dark:text-slate-300">
+                                {{ $fundTransfer->direction?->label() ?? '—' }}
+                            </td>
+                        @endif
                         <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ $fundTransfer->fromUserName() }}</td>
                         <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{{ $fundTransfer->toUserName() }}</td>
                         <td class="px-4 py-3 text-right font-display font-semibold tabular-nums text-slate-900 dark:text-white">
@@ -57,6 +76,13 @@
                         <td class="px-4 py-3"><x-ui.badge tone="neutral">{{ $fundTransfer->method->label() }}</x-ui.badge></td>
                         <td class="px-4 py-3 text-slate-600 dark:text-slate-300" title="{{ $fundTransfer->note ?? '' }}">
                             {{ $fundTransfer->reference ?? '—' }}
+                        </td>
+                        <td class="px-4 py-3 text-slate-600 dark:text-slate-300">
+                            @if ($fundTransfer->hasReceipt())
+                                <a href="{{ route('fund-transfers.receipt', $fundTransfer) }}" class="link text-xs">View</a>
+                            @else
+                                &mdash;
+                            @endif
                         </td>
                         <td class="px-4 py-3">
                             <x-ui.badge :tone="$fundTransfer->status->badgeTone()">{{ $fundTransfer->status->label() }}</x-ui.badge>

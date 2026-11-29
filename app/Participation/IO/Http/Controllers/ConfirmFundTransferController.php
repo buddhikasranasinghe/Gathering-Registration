@@ -26,6 +26,8 @@ class ConfirmFundTransferController extends Controller
 
         $transfers->confirm($fundTransfer, $user);
 
-        return redirect()->back()->with('status', 'Handover confirmed.');
+        return redirect()
+            ->to($transfers->destinationFor($fundTransfer, $user))
+            ->with('status', 'Handover confirmed.');
     }
 }
