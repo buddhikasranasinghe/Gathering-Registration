@@ -33,7 +33,7 @@
                                 <span class="rounded-lg bg-slate-500/10 px-2 py-1 font-mono text-xs text-slate-700 dark:bg-white/5 dark:text-slate-300">{{ $batch->excel_mapper_name }}</span>
                             </td>
                             <td class="px-4 py-3">
-                                <x-ui.badge tone="violet">{{ $batch->participants_count }} {{ \Illuminate\Support\Str::plural('member', $batch->participants_count) }}</x-ui.badge>
+                                <x-ui.badge tone="violet">{{ $batch->participants_count }} {{ $batch->participants_count === 1 ? 'person' : 'people' }}</x-ui.badge>
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <a href="{{ route('batches.edit', $batch) }}" class="link text-sm">Edit</a>

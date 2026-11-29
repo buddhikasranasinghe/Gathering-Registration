@@ -24,9 +24,14 @@ class ParticipantImportController extends Controller
         try {
             $run = $import->handle($user, $request->file('file'));
         } catch (ParticipantImportAlreadyRunningException|ParticipantImportException $exception) {
-            return back()->withErrors(['file' => $exception->getMessage()]);
+            return back()
+                ->withErrors(['file' => $exception->getMessage()])
+                ->withInput()
+                ->with('showImportPanel', true);
         }
 
-        return back()->with('status', 'Participant import completed: '.$run->summary().'.');
+        return back()
+            ->with('status', 'Participant import completed: '.$run->summary().'.')
+            ->with('showImportPanel', true);
     }
 }

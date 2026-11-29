@@ -1,16 +1,19 @@
 <x-layouts.app title="Participants">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Guest list</p>
-            <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Participants</h1>
-            <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                The gathering roster imported from spreadsheets and participant sign-ups.
-            </p>
-        </div>
+    <x-ui.page-header
+        eyebrow="Guest list"
+        title="Participants"
+        description="The gathering roster imported from spreadsheets and participant sign-ups."
+    >
+        <x-slot:actions>
+            @if ($canImport)
+                <x-ui.button data-slide-over-open="participant-import-panel">Import spreadsheet</x-ui.button>
+            @endif
+        </x-slot:actions>
+    </x-ui.page-header>
 
-        <a href="{{ route('home') }}" class="link text-sm">Back to home</a>
-    </div>
-
+    @if ($canImport)
+        <x-participants.import-panel :runs="$runs" :show-import-panel="$showImportPanel" />
+    @endif
 
     @if (! $hasAssignedBatch)
         <div class="mb-6 flex items-start gap-3 rounded-xl border border-amber-400/35 bg-amber-400/15 px-4 py-3 text-sm font-medium text-amber-900 backdrop-blur dark:text-amber-100">
@@ -22,104 +25,11 @@
         </div>
     @endif
 
-    <div class="mb-6 grid gap-4 sm:grid-cols-2">
-        <x-ui.stat-card label="Participants" :value="$stats['active']" tone="violet" hint="On the guest list" />
-        <x-ui.stat-card label="Relations attending" :value="$stats['relations']" tone="amber" hint="Guests joining in" />
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <x-ui.stat-card label="Willing to attend" :value="$stats['willing']" tone="violet" hint="Primary, spouse and child marked Attending" />
+        <x-ui.stat-card label="Confirmed" :value="$stats['confirmed']" tone="emerald" hint="Payment complete or ticket issued" />
+        <x-ui.stat-card label="Tentative" :value="$stats['tentative']" tone="amber" hint="Not confirmed yet" />
     </div>
-
-    @if ($canImport)
-        <x-ui.glass-card title="Spreadsheet import" class="mb-6">
-            <div class="flex flex-wrap items-start justify-between gap-6">
-                <div class="max-w-md">
-                    @if ($latestRun)
-                        <p class="text-sm text-slate-600 dark:text-slate-400">
-                            Latest import:
-                            <span class="font-semibold text-slate-800 dark:text-slate-200">{{ $latestRun->status->label() }}</span>
-                            &middot; {{ $latestRun->created_at->diffForHumans() }}
-                            @if ($latestRun->requestedBy)
-                                by {{ $latestRun->requestedBy->name }}
-                            @endif
-                        </p>
-                    @else
-                        <p class="text-sm text-slate-600 dark:text-slate-400">No spreadsheet has been imported yet.</p>
-                    @endif
-
-                    <p class="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                        Upload a CSV or Excel file (up to 5 MB). Batch values must match an Excel mapper name in Batches.
-                    </p>
-
-                    @if ($latestRun?->isActive())
-                        <p class="mt-3 text-sm font-medium text-violet-700 dark:text-violet-300">
-                            The import is running. This page refreshes automatically.
-                        </p>
-
-                        <script>
-                            window.setTimeout(() => window.location.reload(), 5000);
-                        </script>
-                    @endif
-
-                    @if ($latestRun?->isCompleted())
-                        <p class="mt-3 text-sm text-slate-700 dark:text-slate-300">{{ $latestRun->summary() }}</p>
-
-                        @if ($latestRun->skipped_rows)
-                            <details class="mt-3 text-sm text-slate-600 dark:text-slate-400">
-                                <summary class="cursor-pointer font-semibold text-slate-700 dark:text-slate-300">Skipped rows</summary>
-                                <ul class="mt-2 list-disc space-y-1 pl-5">
-                                    @foreach ($latestRun->skipped_rows as $skipped)
-                                        <li>Row {{ $skipped['row'] }}: {{ $skipped['reason'] }}</li>
-                                    @endforeach
-                                </ul>
-                            </details>
-                        @endif
-                    @endif
-
-                    @if ($latestRun?->hasFailed())
-                        <p class="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-800 dark:text-rose-200">
-                            {{ $latestRun->failure_reason ?? 'The import failed.' }}
-                        </p>
-                    @endif
-                </div>
-
-                <div class="w-full max-w-sm">
-                    <form method="POST" action="{{ route('participants.import') }}" enctype="multipart/form-data" class="space-y-3">
-                        @csrf
-                        <label for="file" class="sr-only">Spreadsheet file</label>
-                        <input
-                            id="file"
-                            name="file"
-                            type="file"
-                            accept=".xlsx,.csv"
-                            required
-                            class="field"
-                        >
-                        <x-ui.button type="submit" class="w-full" :disabled="$latestRun?->isActive()">
-                            {{ $latestRun?->isActive() ? 'Import in progress…' : 'Import spreadsheet' }}
-                        </x-ui.button>
-                    </form>
-                </div>
-            </div>
-
-            @if ($runs->isNotEmpty())
-                <div class="mt-6 border-t border-slate-300/40 pt-4 dark:border-white/10">
-                    <h3 class="label">Recent runs</h3>
-                    <ul class="mt-2 space-y-1 text-sm text-slate-600 dark:text-slate-400">
-                        @foreach ($runs as $run)
-                            <li>
-                                {{ $run->created_at->diffForHumans() }}
-                                &middot; {{ $run->status->label() }}
-                                @if ($run->source_name)
-                                    &middot; {{ $run->source_name }}
-                                @endif
-                                @if ($run->isCompleted())
-                                    &middot; {{ $run->summary() }}
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-        </x-ui.glass-card>
-    @endif
 
     <section class="glass overflow-hidden">
         <form

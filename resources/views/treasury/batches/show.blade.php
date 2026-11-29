@@ -8,7 +8,6 @@
             <x-ui.button :href="route('treasury.batches.show', ['batch' => $batch, 'section' => 'handovers'])">
                 Record handover
             </x-ui.button>
-            <a href="{{ route('home') }}" class="link text-sm">Back to home</a>
         </x-slot:actions>
     </x-ui.page-header>
 
@@ -44,7 +43,7 @@
                     label="Expected"
                     :value="number_format($totals['expected'], 2)"
                     tone="violet"
-                    hint="Across {{ $totals['participants'] }} active participants"
+                    hint="Across {{ $totals['participants'] }} households"
                 />
                 <x-ui.stat-card
                     label="Collected"

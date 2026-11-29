@@ -36,6 +36,44 @@ final class ParticipantImportTest extends TestCase
         $this->assertCsvWasImported($response, $user, $batch);
     }
 
+    #[Test]
+    public function after_a_successful_import_then_the_roster_reopens_the_import_panel(): void
+    {
+        $user = User::factory()->superAdmin()->create();
+        $this->batchForImport();
+
+        $response = $this->actingAs($user)->post(
+            route('participants.import'),
+            ['file' => $this->csvUpload()],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHas('showImportPanel', true);
+
+        $roster = $this->actingAs($user)->get(route('participants.index'));
+
+        $roster->assertOk();
+        $roster->assertSee('data-slide-over-auto-open', false);
+    }
+
+    #[Test]
+    public function after_a_validation_failure_then_the_roster_reopens_the_import_panel(): void
+    {
+        $user = User::factory()->superAdmin()->create();
+
+        $roster = $this->actingAs($user)
+            ->from(route('participants.index'))
+            ->followingRedirects()
+            ->post(
+                route('participants.import'),
+                ['file' => UploadedFile::fake()->create('participants.txt', 1, 'text/plain')],
+            );
+
+        $roster->assertOk();
+        $roster->assertSee('data-slide-over-auto-open', false);
+        $roster->assertSee('The file', false);
+    }
+
     #[DataProvider('tentativeAttendanceValues')]
     #[Test]
     public function it_maps_tentative_spreadsheet_values_to_the_tentative_status(string $value): void

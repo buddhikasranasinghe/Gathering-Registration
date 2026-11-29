@@ -22,7 +22,7 @@ class ParticipantController extends Controller
     public function __construct(private TicketEligibilityService $ticketEligibility) {}
 
     /**
-     * Show the participant roster and latest spreadsheet import results.
+     * Show the participant roster and spreadsheet import history.
      */
     public function __invoke(Request $request): View
     {
@@ -30,10 +30,13 @@ class ParticipantController extends Controller
         $user = $request->user();
 
         $filters = $this->filters($request);
-        $latestRun = ParticipantImportRun::query()
+        $runs = ParticipantImportRun::query()
             ->with('requestedBy:id,name')
             ->latest('id')
-            ->first();
+            ->limit(20)
+            ->get();
+        $showImportPanel = (bool) $request->session()->get('showImportPanel', false)
+            || $request->session()->has('errors');
 
         $participants = $this->participants($filters, $user);
 
@@ -48,20 +51,9 @@ class ParticipantController extends Controller
             'progressStatuses' => $progressStatuses,
             'filters' => $filters,
             'batches' => $this->batches($user),
-            'latestRun' => $latestRun,
-            'runs' => ParticipantImportRun::query()
-                ->with('requestedBy:id,name')
-                ->latest('id')
-                ->limit(5)
-                ->get(),
-            'stats' => [
-                'active' => $this->participantsFor($user)->whereNull('archived_at')->count(),
-                'relations' => $this->participantsFor($user)
-                    ->whereNull('archived_at')
-                    ->whereNotNull('primary_participant_id')
-                    ->where('attendance_status', AttendanceStatus::Attending->value)
-                    ->count(),
-            ],
+            'runs' => $runs,
+            'showImportPanel' => $showImportPanel,
+            'stats' => $this->rosterStats($user),
             'canImport' => $user->isSuperAdmin(),
             'canFilterByBatch' => ! $user->isBatchScoped(),
             'hasAssignedBatch' => ! $user->isBatchScoped() || $user->batch_id !== null,
@@ -153,22 +145,76 @@ class ParticipantController extends Controller
             return;
         }
 
-        $adultPrice = number_format((float) config('tickets.price_per_person'), 2, '.', '');
-        $childPrice = number_format((float) config('tickets.price_per_child'), 2, '.', '');
+        $query->whereRaw($this->progressStatusCondition($status));
+    }
 
-        $activeTicket = "EXISTS (SELECT 1 FROM issued_tickets WHERE issued_tickets.participant_id = participants.id AND issued_tickets.status = 'active')";
-        $householdPaid = 'COALESCE((SELECT SUM(payments.amount) FROM payments WHERE payments.participant_id = participants.id OR payments.participant_id IN (SELECT relations.id FROM participants AS relations WHERE relations.primary_participant_id = participants.id AND relations.archived_at IS NULL)), 0)';
-        $attending = AttendanceStatus::Attending->value;
-        $requiredAmount = "(CASE WHEN participants.attendance_status = '{$attending}' THEN {$adultPrice} ELSE 0 END) + COALESCE((SELECT SUM(CASE WHEN relations.relation = 'child' THEN {$childPrice} ELSE {$adultPrice} END) FROM participants AS relations WHERE relations.primary_participant_id = participants.id AND relations.attendance_status = '{$attending}' AND relations.archived_at IS NULL), 0)";
+    private function progressStatusCondition(ParticipantProgressStatus $status): string
+    {
+        $activeTicket = $this->activeTicketCondition();
+        $householdPaid = $this->householdPaidExpression();
+        $requiredAmount = $this->requiredAmountExpression();
 
-        $condition = match ($status) {
+        return match ($status) {
             ParticipantProgressStatus::TicketIssued => $activeTicket,
             ParticipantProgressStatus::NotPaid => "NOT {$activeTicket} AND {$householdPaid} <= 0",
             ParticipantProgressStatus::PaymentIncomplete => "NOT {$activeTicket} AND {$householdPaid} > 0 AND {$householdPaid} < {$requiredAmount}",
             ParticipantProgressStatus::PaymentComplete => "NOT {$activeTicket} AND {$householdPaid} >= {$requiredAmount} AND ({$requiredAmount} > 0 OR {$householdPaid} > 0)",
         };
+    }
 
-        $query->whereRaw($condition);
+    /**
+     * @return array{willing: int, confirmed: int, tentative: int}
+     */
+    private function rosterStats(User $user): array
+    {
+        $people = $this->participantsFor($user)->whereNull('archived_at');
+        $attending = AttendanceStatus::Attending->value;
+        $tentative = AttendanceStatus::Tentative->value;
+
+        $activeTicket = $this->activeTicketCondition();
+        $householdPaid = $this->householdPaidExpression();
+        $requiredAmount = $this->requiredAmountExpression();
+        $confirmedCondition = "(({$activeTicket}) OR (NOT {$activeTicket} AND {$householdPaid} >= {$requiredAmount} AND ({$requiredAmount} > 0 OR {$householdPaid} > 0)))";
+
+        return [
+            'willing' => (clone $people)->where('attendance_status', $attending)->count(),
+            'confirmed' => (clone $people)
+                ->where('attendance_status', $attending)
+                ->whereRaw($confirmedCondition)
+                ->count(),
+            'tentative' => (clone $people)->where('attendance_status', $tentative)->count(),
+        ];
+    }
+
+    private function householdIdExpression(): string
+    {
+        return 'COALESCE(participants.primary_participant_id, participants.id)';
+    }
+
+    private function activeTicketCondition(): string
+    {
+        $household = $this->householdIdExpression();
+
+        return "EXISTS (SELECT 1 FROM issued_tickets WHERE issued_tickets.participant_id = {$household} AND issued_tickets.status = 'active')";
+    }
+
+    private function householdPaidExpression(): string
+    {
+        $household = $this->householdIdExpression();
+
+        return "COALESCE((SELECT SUM(payments.amount) FROM payments WHERE payments.participant_id = {$household} OR payments.participant_id IN (SELECT relations.id FROM participants AS relations WHERE relations.primary_participant_id = {$household} AND relations.archived_at IS NULL)), 0)";
+    }
+
+    private function requiredAmountExpression(): string
+    {
+        $adultPrice = number_format((float) config('tickets.price_per_person'), 2, '.', '');
+        $childPrice = number_format((float) config('tickets.price_per_child'), 2, '.', '');
+        $attending = AttendanceStatus::Attending->value;
+        $notAttending = AttendanceStatus::NotAttending->value;
+        $household = $this->householdIdExpression();
+        $primaryAttendance = "COALESCE((SELECT primary_person.attendance_status FROM participants AS primary_person WHERE primary_person.id = {$household}), '{$notAttending}')";
+
+        return "(CASE WHEN {$primaryAttendance} = '{$attending}' THEN {$adultPrice} ELSE 0 END) + COALESCE((SELECT SUM(CASE WHEN relations.relation = 'child' THEN {$childPrice} ELSE {$adultPrice} END) FROM participants AS relations WHERE relations.primary_participant_id = {$household} AND relations.attendance_status = '{$attending}' AND relations.archived_at IS NULL), 0)";
     }
 
     /**

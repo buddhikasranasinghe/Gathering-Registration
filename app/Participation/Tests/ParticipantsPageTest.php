@@ -11,6 +11,7 @@ use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
+use App\Participation\Entities\ParticipantImportRun;
 use App\Participation\Entities\ParticipantProgressStatus;
 use App\Participation\Entities\ParticipantRelation;
 use App\Participation\Entities\Payment;
@@ -29,6 +30,26 @@ final class ParticipantsPageTest extends TestCase
             ->get(route('participants.index'));
 
         $this->assertRosterShownToSuperAdmin($response, $participant);
+    }
+
+    #[Test]
+    public function when_a_super_admin_views_the_roster_then_only_the_latest_twenty_import_runs_are_shown(): void
+    {
+        for ($index = 1; $index <= 21; $index++) {
+            ParticipantImportRun::factory()->completed()->create([
+                'source_name' => sprintf('import-%02d.xlsx', $index),
+            ]);
+        }
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertSee('import-02.xlsx');
+        $response->assertDontSee('import-01.xlsx');
+        $response->assertViewHas('runs', fn ($runs): bool => $runs->count() === 20
+            && $runs->first()->source_name === 'import-21.xlsx'
+            && $runs->last()->source_name === 'import-02.xlsx');
     }
 
     #[Test]
@@ -116,7 +137,83 @@ final class ParticipantsPageTest extends TestCase
         $response->assertSee('Relations');
         $response->assertSee('Ruwani Perera (spouse)', false);
         $response->assertDontSee('Spouse attending');
-        $response->assertViewHas('stats', ['active' => 2, 'relations' => 1]);
+        $response->assertViewHas('stats', ['willing' => 2, 'confirmed' => 0, 'tentative' => 0]);
+    }
+
+    #[Test]
+    public function the_roster_stats_count_people_by_attendance_and_payment(): void
+    {
+        config()->set('tickets.price_per_person', 2000);
+
+        $paidHousehold = Participant::factory()->create();
+        Participant::factory()->relationTo($paidHousehold, ParticipantRelation::Spouse)->create();
+        Payment::factory()->for($paidHousehold)->create(['amount' => 4000]);
+
+        $tentativeHousehold = Participant::factory()->tentative()->create();
+        Participant::factory()->relationTo($tentativeHousehold, ParticipantRelation::Child)->tentative()->create();
+
+        Participant::factory()->create(['name' => 'Unpaid Attendee']);
+        Participant::factory()->create([
+            'name' => 'Absent Person',
+            'attendance_status' => AttendanceStatus::NotAttending,
+        ]);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('stats', ['willing' => 3, 'confirmed' => 2, 'tentative' => 2]);
+        $response->assertSee('Willing to attend');
+        $response->assertSee('Confirmed');
+        $response->assertSee('Tentative');
+        $response->assertDontSee('Relations attending');
+    }
+
+    #[Test]
+    public function a_fully_paid_tentative_person_is_not_counted_as_confirmed(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $participant = Participant::factory()->tentative()->create();
+        Payment::factory()->for($participant)->create(['amount' => 4000]);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('stats', ['willing' => 0, 'confirmed' => 0, 'tentative' => 1]);
+    }
+
+    #[Test]
+    public function people_in_a_household_with_an_active_ticket_are_confirmed(): void
+    {
+        $participant = Participant::factory()->create();
+        Participant::factory()->relationTo($participant, ParticipantRelation::Spouse)->create();
+        IssuedTicket::factory()->for($participant)->create();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('stats', ['willing' => 2, 'confirmed' => 2, 'tentative' => 0]);
+    }
+
+    #[Test]
+    public function the_tentative_filter_finds_households_with_a_tentative_relation(): void
+    {
+        $primary = Participant::factory()->create(['name' => 'Confirmed Primary']);
+        Participant::factory()->relationTo($primary, ParticipantRelation::Spouse)->tentative()->create();
+        Participant::factory()->create(['name' => 'Other Primary']);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index', ['attendance' => 'tentative']));
+
+        $response->assertOk();
+        $response->assertViewHas(
+            'participants',
+            fn ($participants): bool => $participants->total() === 1
+                && $participants->first()->is($primary),
+        );
     }
 
     #[Test]
@@ -134,6 +231,7 @@ final class ParticipantsPageTest extends TestCase
         $batch = Batch::factory()->create();
         $admin = User::factory()->admin()->create(['batch_id' => $batch->id]);
         $member = Participant::factory()->for($batch)->create(['name' => 'Batch Member']);
+        Participant::factory()->for($batch)->tentative()->create(['name' => 'Batch Unsure']);
         Participant::factory()->create(['name' => 'Other Batch Member']);
 
         $response = $this->actingAs($admin)->get(route('participants.index', ['batch_id' => 999999]));
@@ -141,7 +239,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($member->name);
         $response->assertDontSee('Other Batch Member');
-        $response->assertViewHas('stats', ['active' => 1, 'relations' => 0]);
+        $response->assertViewHas('stats', ['willing' => 1, 'confirmed' => 0, 'tentative' => 1]);
     }
 
     #[Test]
@@ -158,6 +256,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertSee('Batch Member');
         $response->assertDontSee('Other Batch Member');
         $response->assertDontSee('Import spreadsheet');
+        $response->assertDontSee('Import history');
         $response->assertViewHas('canFilterByBatch', true);
         $response->assertViewHas('canImport', false);
     }
@@ -221,7 +320,11 @@ final class ParticipantsPageTest extends TestCase
     {
         $response->assertOk();
         $response->assertSee($participant->name);
+        $response->assertSee('data-slide-over-open="participant-import-panel"', false);
         $response->assertSee('Import spreadsheet');
+        $response->assertSee('Import history');
+        $response->assertDontSee('Back to home');
+        $response->assertDontSee('Recent runs');
         $response->assertDontSee('Archived only');
         $response->assertDontSee('Archive participant');
         $response->assertViewHas('canImport', true);
@@ -232,6 +335,8 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertDontSee('Import spreadsheet');
         $response->assertDontSee('Spreadsheet import');
+        $response->assertDontSee('Import history');
+        $response->assertDontSee('data-slide-over-open=', false);
         $response->assertViewHas('canImport', false);
     }
 

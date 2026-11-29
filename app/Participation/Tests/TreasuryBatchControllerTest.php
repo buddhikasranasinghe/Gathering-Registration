@@ -58,7 +58,7 @@ final class TreasuryBatchControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeText('Treasurer — 40');
-        $response->assertSeeText('Back to home');
+        $response->assertDontSeeText('Back to home');
         $response->assertSeeText('All recorded payments');
         $response->assertSeeText('Still to be collected');
         $response->assertSeeText('Collected above the expected amount');

@@ -3,11 +3,7 @@
         eyebrow="Collections"
         title="Treasury"
         description="A clear view of collections, handovers, participants, and activity spending."
-    >
-        <x-slot:actions>
-            <a href="{{ route('home') }}" class="link text-sm">Back to home</a>
-        </x-slot:actions>
-    </x-ui.page-header>
+    />
 
     @php
         $participantCount = $totals['needsAttention'] + $totals['settled'];
@@ -46,7 +42,7 @@
                     label="Expected"
                     :value="number_format($totals['expected'], 2)"
                     tone="violet"
-                    hint="Across {{ $totals['participants'] }} active participants"
+                    hint="Across {{ $totals['participants'] }} households"
                 />
                 <x-ui.stat-card
                     label="Collected"

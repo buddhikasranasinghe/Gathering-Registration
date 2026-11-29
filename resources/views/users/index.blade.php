@@ -1,5 +1,5 @@
 <x-layouts.app title="Users">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div class="mb-6">
         <div>
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Access</p>
             <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Users</h1>
@@ -7,8 +7,6 @@
                 Manage treasurer access. You cannot change your own role.
             </p>
         </div>
-
-        <a href="{{ route('home') }}" class="link text-sm">Back to home</a>
     </div>
 
 

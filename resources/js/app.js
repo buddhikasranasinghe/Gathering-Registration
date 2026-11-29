@@ -1077,6 +1077,97 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-slide-over-open]').forEach((trigger) => {
+        const panel = document.getElementById(trigger.dataset.slideOverOpen);
+
+        if (! (panel instanceof HTMLDialogElement)) {
+            return;
+        }
+
+        let lastFocused = null;
+        let closeTimer = null;
+
+        const focusTarget = () => panel.querySelector('[data-slide-over-close]')
+            ?? panel.querySelector('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+
+        const restoreFocus = () => {
+            if (lastFocused instanceof HTMLElement) {
+                lastFocused.focus({ preventScroll: true });
+            }
+        };
+
+        const open = () => {
+            if (panel.open) {
+                return;
+            }
+
+            lastFocused = document.activeElement;
+            window.clearTimeout(closeTimer);
+
+            if (typeof panel.showModal === 'function') {
+                panel.showModal();
+            } else {
+                panel.setAttribute('open', '');
+            }
+
+            panel.dataset.open = 'true';
+
+            window.requestAnimationFrame(() => focusTarget()?.focus({ preventScroll: true }));
+        };
+
+        const finishClose = () => {
+            if (typeof panel.close === 'function' && panel.open) {
+                panel.close();
+            } else if (typeof panel.close !== 'function') {
+                panel.removeAttribute('open');
+            }
+
+            panel.dataset.open = 'false';
+            restoreFocus();
+        };
+
+        const close = () => {
+            if (! panel.open) {
+                return;
+            }
+
+            panel.dataset.open = 'false';
+            closeTimer = window.setTimeout(finishClose, 200);
+        };
+
+        trigger.addEventListener('click', open);
+
+        panel.querySelectorAll('[data-slide-over-close]').forEach((button) => {
+            button.addEventListener('click', close);
+        });
+
+        panel.addEventListener('click', (event) => {
+            if (event.target === panel) {
+                close();
+            }
+        });
+
+        panel.addEventListener('cancel', () => {
+            panel.dataset.open = 'false';
+            restoreFocus();
+        });
+
+        panel.addEventListener('close', () => {
+            panel.dataset.open = 'false';
+            restoreFocus();
+        });
+
+        if (panel.hasAttribute('data-slide-over-auto-open')) {
+            open();
+        }
+    });
+
+    if (document.querySelector('[data-import-running]')) {
+        window.setTimeout(() => window.location.reload(), 5000);
+    }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
     const drawer = document.querySelector('[data-sidebar-drawer]');
 
     if (! drawer) {
