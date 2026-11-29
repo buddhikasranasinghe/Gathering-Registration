@@ -10,6 +10,8 @@ use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
+use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
@@ -90,6 +92,10 @@ final class AuditEntryPresenter
             'scheduled_at',
             'budget_amount',
             'status',
+            'from_user_name',
+            'to_user_name',
+            'handed_over_at',
+            'reference',
         ];
 
         $values = [];
@@ -167,6 +173,14 @@ final class AuditEntryPresenter
             return null;
         }
 
+        if ($log->subject_type === FundTransfer::class) {
+            foreach (['amount', 'status', 'method', 'handed_over_at', 'reference'] as $field) {
+                if (isset($changes[$field])) {
+                    return $field;
+                }
+            }
+        }
+
         if ($log->subject_type === ActivityExpense::class || $log->subject_type === Payment::class) {
             foreach (['amount', 'paid_at', 'method', 'kind', 'note'] as $field) {
                 if (isset($changes[$field])) {
@@ -185,6 +199,7 @@ final class AuditEntryPresenter
     {
         $fields = match ($log->subject_type) {
             ActivityExpense::class, Payment::class => ['amount', 'kind'],
+            FundTransfer::class => ['amount', 'status'],
             ActivityDocument::class => ['original_name'],
             IssuedTicket::class => ['ticket_number', 'emailed_to'],
             default => ['name'],
@@ -210,6 +225,10 @@ final class AuditEntryPresenter
     ): string {
         $event = (string) $log->event;
         $for = $subjectName !== '' ? ' for '.$subjectName : '';
+
+        if ($log->subject_type === FundTransfer::class) {
+            return $this->fundTransferSentence($log, $event, $values, $changes);
+        }
 
         if ($log->subject_type === ActivityExpense::class || $log->subject_type === Payment::class) {
             return $this->paymentSentence($log, $event, $values, $changes, $primaryField, $for);
@@ -243,6 +262,30 @@ final class AuditEntryPresenter
             'created' => "Created {$label}{$name}",
             'deleted' => "Deleted {$label}{$name}",
             default => "Updated {$label}{$name}",
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  array<string, array{from: mixed, to: mixed}>  $changes
+     */
+    private function fundTransferSentence(AuditLog $log, string $event, array $values, array $changes): string
+    {
+        $amount = $this->format('amount', $values['amount'] ?? null);
+        $from = $this->value($values['from_user_name'] ?? null) ?: 'a sender';
+        $to = $this->value($values['to_user_name'] ?? null) ?: 'a recipient';
+
+        if ($event === 'created') {
+            return "Recorded handover of {$amount} from {$from} to {$to}";
+        }
+
+        $toStatus = $this->value($changes['status']['to'] ?? null);
+
+        return match ($toStatus) {
+            FundTransferStatus::Confirmed->value => "Confirmed handover of {$amount} from {$from} to {$to}",
+            FundTransferStatus::Rejected->value => "Rejected handover of {$amount} from {$from} to {$to}",
+            FundTransferStatus::Cancelled->value => "Cancelled handover of {$amount} from {$from} to {$to}",
+            default => "Updated handover of {$amount} from {$from} to {$to}",
         };
     }
 
@@ -375,6 +418,7 @@ final class AuditEntryPresenter
     {
         return match ($log->subject_type) {
             ActivityExpense::class => ['paid_at', 'method', 'note'],
+            FundTransfer::class => ['from_user_name', 'to_user_name', 'method', 'handed_over_at', 'reference', 'note'],
             Payment::class => ['paid_at', 'method'],
             Activity::class => ['scheduled_at', 'budget_amount'],
             IssuedTicket::class => ['status', 'emailed_to'],
@@ -452,6 +496,10 @@ final class AuditEntryPresenter
             'original_name' => 'File',
             'ticket_number' => 'Ticket',
             'emailed_to' => 'Sent to',
+            'from_user_name' => 'From',
+            'to_user_name' => 'To',
+            'handed_over_at' => 'Handed over on',
+            'reference' => 'Reference',
             'note' => 'Note',
             'attending' => 'Attending',
         ][$field] ?? Str::headline($field);
@@ -469,7 +517,7 @@ final class AuditEntryPresenter
             return 'Rs. '.number_format((float) $value, 2);
         }
 
-        if (in_array($field, ['paid_at', 'scheduled_at', 'emailed_at', 'emailed_to_date'], true)) {
+        if (in_array($field, ['paid_at', 'scheduled_at', 'handed_over_at', 'emailed_at', 'emailed_to_date'], true)) {
             return $this->date($value);
         }
 

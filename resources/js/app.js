@@ -1034,3 +1034,117 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+
+document.addEventListener('DOMContentLoaded', () => {
+    const drawer = document.querySelector('[data-sidebar-drawer]');
+
+    if (! drawer) {
+        return;
+    }
+
+    const panel = drawer.querySelector('[data-sidebar-panel]');
+    const toggles = Array.from(document.querySelectorAll('[data-sidebar-toggle]'));
+    const closeButtons = Array.from(drawer.querySelectorAll('[data-sidebar-close]'));
+    const backdrop = drawer.querySelector('[data-sidebar-backdrop]');
+    const desktopQuery = window.matchMedia('(min-width: 1024px)');
+    let lastFocused = null;
+    let closeTimer = null;
+
+    const isOpen = () => drawer.dataset.open === 'true';
+
+    const setExpanded = (expanded) => {
+        toggles.forEach((toggle) => toggle.setAttribute('aria-expanded', String(expanded)));
+    };
+
+    const open = () => {
+        if (isOpen()) {
+            return;
+        }
+
+        lastFocused = document.activeElement;
+        window.clearTimeout(closeTimer);
+        drawer.dataset.open = 'true';
+        drawer.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+        setExpanded(true);
+
+        window.requestAnimationFrame(() => {
+            panel?.classList.remove('-translate-x-full');
+            panel?.classList.add('translate-x-0');
+        });
+
+        const focusTarget = panel?.querySelector('[data-sidebar-close]')
+            ?? panel?.querySelector('a[href], button, [tabindex]:not([tabindex="-1"])');
+
+        focusTarget?.focus({ preventScroll: true });
+    };
+
+    const close = () => {
+        if (! isOpen()) {
+            return;
+        }
+
+        drawer.dataset.open = 'false';
+        panel?.classList.add('-translate-x-full');
+        panel?.classList.remove('translate-x-0');
+        document.body.classList.remove('overflow-hidden');
+        setExpanded(false);
+
+        closeTimer = window.setTimeout(() => {
+            if (drawer.dataset.open !== 'true') {
+                drawer.classList.add('hidden');
+            }
+        }, 220);
+
+        if (lastFocused instanceof HTMLElement) {
+            lastFocused.focus({ preventScroll: true });
+        }
+    };
+
+    toggles.forEach((toggle) => {
+        toggle.addEventListener('click', () => (isOpen() ? close() : open()));
+    });
+
+    closeButtons.forEach((button) => button.addEventListener('click', close));
+    backdrop?.addEventListener('click', close);
+
+    drawer.querySelectorAll('a[href]').forEach((link) => {
+        link.addEventListener('click', close);
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isOpen()) {
+            close();
+        }
+    });
+
+    drawer.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || ! isOpen() || ! panel) {
+            return;
+        }
+
+        const focusables = Array.from(panel.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter((element) => element.offsetParent !== null);
+
+        if (focusables.length === 0) {
+            return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (! event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    });
+
+    desktopQuery.addEventListener('change', (event) => {
+        if (event.matches) {
+            close();
+        }
+    });
+});

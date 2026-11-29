@@ -7,6 +7,7 @@ namespace App\Participation\IO\Http\Controllers;
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Participation\Entities\Batch;
+use App\Participation\Services\FundTransferService;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
 use Illuminate\Http\Request;
@@ -14,8 +15,13 @@ use Illuminate\View\View;
 
 class TreasuryBatchController extends Controller
 {
-    public function __invoke(Request $request, Batch $batch, TreasuryReportService $reports, TreasuryParticipantFilters $filters): View
-    {
+    public function __invoke(
+        Request $request,
+        Batch $batch,
+        TreasuryReportService $reports,
+        TreasuryParticipantFilters $filters,
+        FundTransferService $transfers,
+    ): View {
         /** @var User $user */
         $user = $request->user();
 
@@ -28,6 +34,10 @@ class TreasuryBatchController extends Controller
 
         return view('treasury.batches.show', [
             ...$report,
+            'handovers' => $transfers->forBatch($batch),
+            'recipients' => $transfers->recipients()
+                ->reject(fn (User $recipient): bool => $recipient->is($user))
+                ->values(),
             'settled' => $filters->paginate(
                 $filters->apply($report['settled'], $viewFilters['settledSearch']),
                 $request,

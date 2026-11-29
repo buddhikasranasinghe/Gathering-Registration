@@ -12,6 +12,9 @@ use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
 use App\Operations\Entities\Vendor;
+use App\Participation\Entities\Batch;
+use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
@@ -160,6 +163,57 @@ final class AuditEntryPresenterTest extends TestCase
 
         $this->assertSame('Updated vendor Suhada Caters', $entry['sentence']);
         $this->assertSame(['Phone' => '0111111111 → 0222222222'], $entry['context']);
+    }
+
+    #[Test]
+    public function a_recorded_handover_shows_its_amount_people_method_and_date(): void
+    {
+        $batch = Batch::factory()->create(['name' => 'Forty']);
+        $transfer = FundTransfer::factory()->for($batch)->create([
+            'amount' => 3000,
+            'method' => FundTransferMethod::BankTransfer,
+            'handed_over_at' => '2026-11-28',
+        ]);
+        $log = $this->logFor(FundTransfer::class, $transfer->id, 'created', attributes: [
+            'amount' => '3000.00',
+            'from_user_name' => 'Kamala Silva',
+            'to_user_name' => 'Nimal Perera',
+            'method' => 'bank_transfer',
+            'handed_over_at' => '2026-11-28',
+            'reference' => 'REF-1',
+        ], properties: ['subject_name' => 'Forty']);
+
+        $entry = $this->presenter->present($log);
+
+        $this->assertSame('Recorded handover of Rs. 3,000.00 from Kamala Silva to Nimal Perera', $entry['sentence']);
+        $this->assertSame([
+            'From' => 'Kamala Silva',
+            'To' => 'Nimal Perera',
+            'Method' => 'Bank transfer',
+            'Handed over on' => '28 Nov 2026',
+        ], $entry['context']);
+    }
+
+    #[Test]
+    public function a_confirmed_handover_says_who_confirmed_it(): void
+    {
+        $batch = Batch::factory()->create(['name' => 'Forty']);
+        $transfer = FundTransfer::factory()->for($batch)->create(['amount' => 3000]);
+        $log = $this->logFor(FundTransfer::class, $transfer->id, 'updated', old: [
+            'status' => 'pending',
+            'method' => 'cash',
+        ], attributes: [
+            'amount' => '3000.00',
+            'from_user_name' => 'Kamala Silva',
+            'to_user_name' => 'Nimal Perera',
+            'method' => 'cash',
+            'status' => 'confirmed',
+        ], properties: ['subject_name' => 'Forty']);
+
+        $entry = $this->presenter->present($log);
+
+        $this->assertSame('Confirmed handover of Rs. 3,000.00 from Kamala Silva to Nimal Perera', $entry['sentence']);
+        $this->assertSame('Cash', $entry['context']['Method']);
     }
 
     /**

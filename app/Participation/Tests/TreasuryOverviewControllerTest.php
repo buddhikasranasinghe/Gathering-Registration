@@ -189,7 +189,7 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('name="attention_batch"', false);
-        $this->assertSame(1, substr_count((string) $response->getContent(), '>Status</th>'));
+        $this->assertSame(2, substr_count((string) $response->getContent(), '>Status</th>'));
         $response->assertSeeText('Ada Settled');
         $response->assertDontSeeText('Grace Settled');
         $response->assertViewHas('settled', fn ($rows): bool => $rows->count() === 1

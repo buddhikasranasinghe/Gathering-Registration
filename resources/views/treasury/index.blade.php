@@ -49,6 +49,8 @@
                         <th scope="col" class="px-4 py-3 text-right">Participants</th>
                         <th scope="col" class="px-4 py-3 text-right">Expected</th>
                         <th scope="col" class="px-4 py-3 text-right">Collected</th>
+                        <th scope="col" class="px-4 py-3 text-right">Handed over</th>
+                        <th scope="col" class="px-4 py-3 text-right">In hand</th>
                         <th scope="col" class="px-4 py-3 text-right">Outstanding</th>
                         <th scope="col" class="px-4 py-3 text-right">Refundable</th>
                         <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
@@ -66,6 +68,8 @@
                             <td class="px-4 py-3 text-right tabular-nums">{{ $group['participants'] }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['expected'], 2) }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['collected'], 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['handedOver'], 2) }}</td>
+                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['inHand'], 2) }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['remaining'], 2) }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($group['refundable'], 2) }}</td>
                             <td class="px-4 py-3 text-right">
@@ -80,7 +84,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
+                            <td colspan="9" class="px-4 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
                                 No batches have been created yet.
                             </td>
                         </tr>
@@ -89,6 +93,15 @@
             </table>
         </div>
     </x-ui.glass-card>
+
+    <x-fund-transfers.list
+        title="Pending handovers"
+        :transfers="$handovers['pending']"
+        :show-batch="true"
+        :show-actions="true"
+        empty-message="No handovers are waiting for confirmation."
+        class="mb-6"
+    />
 
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>

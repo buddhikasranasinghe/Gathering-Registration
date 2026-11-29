@@ -98,7 +98,7 @@ final class TreasuryBatchControllerTest extends TestCase
             ->get(route('treasury.batches.show', ['batch' => $batch, 'tab' => 'settled', 'settled_search' => 'Ada']));
 
         $response->assertOk();
-        $response->assertDontSee('>Status</th>', false);
+        $response->assertDontSee('>Remaining</th>', false);
         $response->assertSeeText('Ada Paid');
         $response->assertDontSeeText('Grace Paid');
         $response->assertViewHas('settled', fn ($rows): bool => $rows->count() === 1

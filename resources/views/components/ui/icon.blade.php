@@ -1,0 +1,74 @@
+@props(['name' => 'home'])
+
+<svg {{ $attributes->merge([
+    'class' => 'h-4 w-4 shrink-0',
+    'viewBox' => '0 0 24 24',
+    'fill' => 'none',
+    'stroke' => 'currentColor',
+    'stroke-width' => '1.8',
+    'stroke-linecap' => 'round',
+    'stroke-linejoin' => 'round',
+    'aria-hidden' => 'true',
+]) }}>
+    @switch($name)
+        @case('home')
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5 9.5V21h14V9.5" />
+            <path d="M9.5 21v-6h5v6" />
+            @break
+
+        @case('participants')
+            <path d="M16 19v-1.5a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5V19" />
+            <path d="M9 9.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+            <path d="M22 19v-1.5a5 5 0 0 0-3.5-4.77" />
+            <path d="M16 2.13a4 4 0 0 1 0 7.75" />
+            @break
+
+        @case('batches')
+            <path d="M3.5 7.5h17" />
+            <path d="M5 7.5V20h14V7.5" />
+            <path d="M4 3.5h16l1 4H3l1-4Z" />
+            <path d="M10 11.5h4" />
+            @break
+
+        @case('treasury')
+            <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
+            <path d="M2.5 9.5h19" />
+            <path d="M6 14.5h4" />
+            @break
+
+        @case('operations')
+            <rect x="3.5" y="5.5" width="17" height="15" rx="2" />
+            <path d="M8 3.5v4M16 3.5v4M3.5 10.5h17" />
+            <path d="M8 14.5h2M14 14.5h2M8 17.5h2" />
+            @break
+
+        @case('users')
+            <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+            <path d="M4.5 20.5v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1" />
+            @break
+
+        @case('audit')
+            <path d="M9 4.5h6" />
+            <path d="M9 4.5a2 2 0 0 0-2 2V20h10V6.5a2 2 0 0 0-2-2" />
+            <path d="M9 10h6M9 13.5h6M9 17h4" />
+            @break
+
+        @case('logout')
+            <path d="M9 4.5H5.5A1.5 1.5 0 0 0 4 6v12a1.5 1.5 0 0 0 1.5 1.5H9" />
+            <path d="M14 8.5 17.5 12 14 15.5" />
+            <path d="M17.5 12H7.5" />
+            @break
+
+        @case('menu')
+            <path d="M4 7h16M4 12h16M4 17h16" />
+            @break
+
+        @case('close')
+            <path d="M6 6l12 12M18 6 6 18" />
+            @break
+
+        @default
+            <circle cx="12" cy="12" r="9" />
+    @endswitch
+</svg>

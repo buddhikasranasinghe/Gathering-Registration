@@ -36,6 +36,154 @@
         />
     </div>
 
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <x-ui.stat-card
+            label="Handed over"
+            :value="number_format($handovers['handedOver'], 2)"
+            tone="sky"
+            hint="Confirmed handovers only"
+        />
+        <x-ui.stat-card
+            label="Pending handover"
+            :value="number_format($handovers['pending'], 2)"
+            tone="amber"
+            hint="Waiting for the recipient"
+        />
+        <x-ui.stat-card
+            label="Balance in hand"
+            :value="number_format($handovers['inHand'], 2)"
+            :tone="$handovers['inHand'] < 0 ? 'rose' : 'emerald'"
+            hint="Collected minus confirmed handovers"
+        />
+    </div>
+
+    <x-ui.glass-card
+        title="Record handover"
+        subtitle="Send collected money to the Main Treasurer or an organiser. The recipient must confirm receipt."
+        class="mb-6"
+    >
+        @if ($recipients->isEmpty())
+            <p class="text-sm text-slate-600 dark:text-slate-400">
+                There are no recipients available yet. Assign an organiser or add a Main Treasurer first.
+            </p>
+        @else
+            <form
+                method="POST"
+                action="{{ route('fund-transfers.store', $batch) }}"
+                class="grid gap-4 sm:grid-cols-2"
+            >
+                @csrf
+
+                <div>
+                    <label for="handover-to-user" class="label">Received by</label>
+                    <select id="handover-to-user" name="to_user_id" class="field mt-1.5" required>
+                        <option value="">Choose a recipient</option>
+                        @foreach ($recipients as $recipient)
+                            <option value="{{ $recipient->id }}" @selected((string) old('to_user_id') === (string) $recipient->id)>
+                                {{ $recipient->name }} &mdash; {{ $recipient->role->label() }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('to_user_id')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="handover-amount" class="label">Amount</label>
+                    <input
+                        id="handover-amount"
+                        name="amount"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value="{{ old('amount') }}"
+                        class="field mt-1.5"
+                        placeholder="0.00"
+                        required
+                    >
+                    <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        Available to hand over: {{ number_format($handovers['inHand'], 2) }}
+                    </p>
+                    @error('amount')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="handover-method" class="label">Method</label>
+                    <select id="handover-method" name="method" class="field mt-1.5" required>
+                        @foreach (\App\Participation\Entities\FundTransferMethod::cases() as $method)
+                            <option value="{{ $method->value }}" @selected(old('method', 'cash') === $method->value)>
+                                {{ $method->label() }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('method')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="handover-date" class="label">Handed over on</label>
+                    <input
+                        id="handover-date"
+                        name="handed_over_at"
+                        type="date"
+                        value="{{ old('handed_over_at', now()->toDateString()) }}"
+                        class="field mt-1.5"
+                        required
+                    >
+                    @error('handed_over_at')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="handover-reference" class="label">Reference <span class="font-normal text-slate-400">(optional)</span></label>
+                    <input
+                        id="handover-reference"
+                        name="reference"
+                        type="text"
+                        maxlength="255"
+                        value="{{ old('reference') }}"
+                        class="field mt-1.5"
+                        placeholder="Bank reference or receipt number"
+                    >
+                    @error('reference')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="handover-note" class="label">Note <span class="font-normal text-slate-400">(optional)</span></label>
+                    <input
+                        id="handover-note"
+                        name="note"
+                        type="text"
+                        maxlength="1000"
+                        value="{{ old('note') }}"
+                        class="field mt-1.5"
+                        placeholder="Any detail the recipient should know"
+                    >
+                    @error('note')
+                        <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="sm:col-span-2">
+                    <x-ui.button type="submit">Record handover</x-ui.button>
+                </div>
+            </form>
+        @endif
+    </x-ui.glass-card>
+
+    <x-fund-transfers.list
+        :transfers="$handovers['history']"
+        :show-actions="true"
+        class="mb-6"
+    />
+
     <div class="glass overflow-hidden">
         <div role="tablist" aria-label="Batch treasury participant views" class="flex gap-1 overflow-x-auto p-2 sm:p-3">
             <a

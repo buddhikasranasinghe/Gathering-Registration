@@ -18,6 +18,7 @@ use App\Operations\UseCases\Requests\SaveActivityVendorRequest as SaveActivityVe
 use App\Operations\UseCases\Requests\UpdateActivityRequest as UpdateActivity;
 use App\Operations\UseCases\SaveActivityVendorUseCase;
 use App\Operations\UseCases\UpdateActivityUseCase;
+use App\Participation\Services\FundTransferService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,7 @@ use Illuminate\View\View;
 
 class ActivityController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, FundTransferService $transfers): View
     {
         $user = $request->user();
 
@@ -51,6 +52,7 @@ class ActivityController extends Controller
         return view('operations.activities.index', [
             'activities' => $activities,
             'canManage' => $user->canManageOperations(),
+            'incomingTransfers' => $transfers->pendingFor($user),
         ]);
     }
 

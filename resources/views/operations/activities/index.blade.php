@@ -13,6 +13,16 @@
         @endif
     </div>
 
+    @if ($incomingTransfers->isNotEmpty())
+        <x-fund-transfers.list
+            title="Money sent to you"
+            :transfers="$incomingTransfers"
+            :show-batch="true"
+            :show-actions="true"
+            class="mb-6"
+        />
+    @endif
+
     @if ($activities->isEmpty())
         <x-ui.glass-card padding="p-8 text-center">
             <p class="text-sm text-slate-600 dark:text-slate-400">No activities yet.</p>

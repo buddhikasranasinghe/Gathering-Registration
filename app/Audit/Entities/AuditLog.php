@@ -10,6 +10,7 @@ use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\Vendor;
 use App\Participation\Entities\Batch;
+use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
@@ -55,6 +56,7 @@ class AuditLog extends SpatieActivity
             $subject instanceof ActivityExpense => $subject->activity?->name,
             $subject instanceof Payment => $subject->participant?->name,
             $subject instanceof ActivityDocument => $subject->activity?->name,
+            $subject instanceof FundTransfer => $subject->batch?->name,
             $subject instanceof IssuedTicket => $subject->ticket_number,
             $subject instanceof Activity,
             $subject instanceof Vendor,
@@ -80,6 +82,7 @@ class AuditLog extends SpatieActivity
             'App\\Operations\\Entities\\Vendor' => 'Vendor',
             'App\\Participation\\Entities\\Participant' => 'Participant',
             'App\\Participation\\Entities\\IssuedTicket' => 'Ticket',
+            'App\\Participation\\Entities\\FundTransfer' => 'Fund handover',
             'App\\Participation\\Entities\\Batch' => 'Batch',
             'App\\Identity\\Entities\\User' => 'User',
         ];

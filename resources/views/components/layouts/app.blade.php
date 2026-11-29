@@ -23,85 +23,67 @@
         <span class="orb orb-amber"></span>
     </div>
 
-    <header class="glass-bar sticky top-0 z-30">
-        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <a href="{{ route('home') }}" class="group flex items-center gap-2.5">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 font-display text-sm font-bold text-white shadow-lg shadow-violet-500/30 transition group-hover:scale-105">
-                    R
-                </span>
-                <span class="hidden flex-col leading-none min-[480px]:flex">
-                    <span class="font-display text-lg font-semibold tracking-tight text-gradient">{{ config('app.name') }}</span>
-                    <span class="mt-1 hidden text-[0.65rem] font-medium uppercase tracking-[0.2em] text-slate-500 sm:block dark:text-slate-400">Gathering</span>
-                </span>
-            </a>
-
-            <div class="flex items-center gap-1 text-sm sm:gap-1.5">
-                @if (auth()->user()->isSuperAdmin())
-                    <a href="{{ route('users.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('users.*')])>
-                        Users
-                    </a>
-                    <a href="{{ route('batches.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('batches.*')])>
-                        Batches
-                    </a>
-                    <a href="{{ route('audit.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('audit.*')])>
-                        Audit log
-                    </a>
-                @endif
-
-                @if (auth()->user()->isAdministrator())
-                    <a href="{{ route('participants.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('participants.*')])>
-                        Participants
-                    </a>
-                    <a href="{{ route('treasury.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('treasury.*')])>
-                        Treasury
-                    </a>
-                @endif
-
-                @if (auth()->user()->canAccessOperations())
-                    <a href="{{ route('operations.activities.index') }}" @class(['nav-link', 'nav-link-active' => request()->routeIs('operations.*')])>
-                        Operations
-                    </a>
-                @endif
-
-                <span class="ml-1 hidden items-center gap-2 border-l border-slate-300/60 pl-3 sm:flex dark:border-white/10">
-                    <span class="hidden text-slate-600 md:inline dark:text-slate-300">{{ auth()->user()->name }}</span>
-                    <x-ui.role-badge :role="auth()->user()->role" :label="auth()->user()->displayRoleLabel()" />
-                </span>
+    <div class="min-h-full lg:pl-[240px]">
+        {{-- Mobile top bar --}}
+        <header class="glass-bar sticky top-0 z-30 lg:hidden">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                <a href="{{ route('home') }}" class="group flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 font-display text-sm font-bold text-white shadow-lg shadow-violet-500/30 transition group-hover:scale-105">
+                        R
+                    </span>
+                    <span class="min-w-0">
+                        <span class="block truncate font-display text-base font-semibold tracking-tight text-gradient">{{ config('app.name') }}</span>
+                        <span class="mt-0.5 block text-[0.6rem] font-medium uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Gathering</span>
+                    </span>
+                </a>
 
                 <button
                     type="button"
-                    data-theme-toggle
-                    aria-label="Toggle dark mode"
-                    aria-pressed="false"
-                    class="ml-1 flex h-9 w-9 items-center justify-center rounded-xl border border-white/60 bg-white/50 text-slate-600 shadow-sm backdrop-blur transition hover:bg-white/80 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                    data-sidebar-toggle
+                    aria-controls="app-sidebar-drawer"
+                    aria-expanded="false"
+                    aria-label="Open navigation"
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300/60 bg-white/60 text-slate-600 shadow-sm backdrop-blur transition hover:bg-white hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 >
-                    <svg class="theme-icon-moon h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-                    </svg>
-                    <svg class="theme-icon-sun h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4" />
-                        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-                    </svg>
+                    <x-ui.icon name="menu" class="h-5 w-5" />
                 </button>
-
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button type="submit" class="btn btn-ghost btn-sm">
-                        Log out
-                    </button>
-                </form>
             </div>
+        </header>
+
+        {{-- Persistent desktop sidebar --}}
+        <aside class="app-sidebar hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-[240px] lg:flex-col">
+            <x-ui.app-sidebar />
+        </aside>
+
+        {{-- Mobile off-canvas sidebar --}}
+        <div
+            id="app-sidebar-drawer"
+            data-sidebar-drawer
+            data-open="false"
+            class="fixed inset-0 z-50 hidden lg:hidden"
+        >
+            <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-sidebar-backdrop aria-hidden="true"></div>
+
+            <aside
+                data-sidebar-panel
+                role="dialog"
+                aria-modal="true"
+                aria-label="Main navigation"
+                class="app-sidebar absolute inset-y-0 left-0 flex w-[264px] max-w-[85vw] -translate-x-full flex-col shadow-2xl transition-transform duration-200 ease-out"
+            >
+                <x-ui.app-sidebar dismissible />
+            </aside>
         </div>
-    </header>
 
-    <x-ui.alerts placement="app" />
+        <x-ui.alerts placement="app" />
 
-    <main class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        {{ $slot }}
-    </main>
+        <main class="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+            {{ $slot }}
+        </main>
 
-    <footer class="mx-auto w-full max-w-6xl px-4 pb-10 pt-2 text-center text-xs text-slate-500 sm:px-6 dark:text-slate-500">
-        {{ config('app.name') }} &middot; {{ now()->year }} &middot; See you there.
-    </footer>
+        <footer class="mx-auto w-full max-w-[1600px] px-4 pb-10 pt-2 text-center text-xs text-slate-500 sm:px-6 lg:px-8 dark:text-slate-500">
+            {{ config('app.name') }} &middot; {{ now()->year }} &middot; See you there.
+        </footer>
+    </div>
 </body>
 </html>

@@ -1,4 +1,4 @@
-@props(['role', 'label' => null])
+@props(['role', 'label' => null, 'size' => 'md'])
 
 @php
     $classes = match ($role) {
@@ -7,8 +7,15 @@
         \App\Identity\Entities\UserRole::Admin => 'bg-sky-500/15 text-sky-700 ring-sky-500/30 dark:bg-sky-400/15 dark:text-sky-200 dark:ring-sky-400/30',
         default => 'bg-slate-500/10 text-slate-600 ring-slate-500/20 dark:bg-slate-400/10 dark:text-slate-300 dark:ring-slate-400/20',
     };
+
+    $sizes = [
+        'sm' => 'px-1.5 py-0.5 text-[10px]',
+        'md' => 'px-2.5 py-1 text-xs',
+    ];
+
+    $sizeClasses = $sizes[$size] ?? $sizes['md'];
 @endphp
 
-<span {{ $attributes->merge(['class' => "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset backdrop-blur {$classes}"]) }}>
+<span {{ $attributes->merge(['class' => "inline-flex items-center whitespace-nowrap rounded-full font-semibold ring-1 ring-inset backdrop-blur {$sizeClasses} {$classes}"]) }}>
     {{ $label ?? $role->label() }}
 </span>

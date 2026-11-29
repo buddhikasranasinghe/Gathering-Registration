@@ -17,6 +17,8 @@ use App\Operations\IO\Http\Controllers\ActivityExpenseController;
 use App\Operations\IO\Http\Controllers\ActivityOrganiserController;
 use App\Operations\IO\Http\Controllers\DownloadActivityDocumentController;
 use App\Participation\IO\Http\Controllers\BatchController;
+use App\Participation\IO\Http\Controllers\CancelFundTransferController;
+use App\Participation\IO\Http\Controllers\ConfirmFundTransferController;
 use App\Participation\IO\Http\Controllers\DeactivateTicketController;
 use App\Participation\IO\Http\Controllers\DeletePaymentController;
 use App\Participation\IO\Http\Controllers\DeleteRelationController;
@@ -26,8 +28,10 @@ use App\Participation\IO\Http\Controllers\IssueTicketController;
 use App\Participation\IO\Http\Controllers\ParticipantController;
 use App\Participation\IO\Http\Controllers\ParticipantImportController;
 use App\Participation\IO\Http\Controllers\RecordPaymentController;
+use App\Participation\IO\Http\Controllers\RejectFundTransferController;
 use App\Participation\IO\Http\Controllers\ResendTicketController;
 use App\Participation\IO\Http\Controllers\ShowParticipantController;
+use App\Participation\IO\Http\Controllers\StoreFundTransferController;
 use App\Participation\IO\Http\Controllers\StoreRelationController;
 use App\Participation\IO\Http\Controllers\StreamPaymentSlipPreviewController;
 use App\Participation\IO\Http\Controllers\TreasuryBatchController;
@@ -90,6 +94,17 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(func
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(function () {
     Route::get('/treasury', TreasuryOverviewController::class)->name('treasury.index');
     Route::get('/treasury/batches/{batch}', TreasuryBatchController::class)->name('treasury.batches.show');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/treasury/batches/{batch}/fund-transfers', StoreFundTransferController::class)
+        ->name('fund-transfers.store');
+    Route::post('/fund-transfers/{fundTransfer}/confirm', ConfirmFundTransferController::class)
+        ->name('fund-transfers.confirm');
+    Route::post('/fund-transfers/{fundTransfer}/reject', RejectFundTransferController::class)
+        ->name('fund-transfers.reject');
+    Route::post('/fund-transfers/{fundTransfer}/cancel', CancelFundTransferController::class)
+        ->name('fund-transfers.cancel');
 });
 
 Route::middleware('auth')->prefix('operations')->name('operations.')->group(function () {
