@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Services;
 
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use Illuminate\Support\Str;
 
@@ -16,7 +17,7 @@ final class ParticipantImportRow
      *     batch_mapper_name: ?string,
      *     phone: ?string,
      *     nic: ?string,
-     *     spouse_attending: bool,
+     *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
      *     import_key: string
      * }  $attributes
@@ -50,7 +51,7 @@ final class ParticipantImportRow
             'batch_mapper_name' => self::batchMapperName($cells[3]),
             'phone' => $phone,
             'nic' => $nic,
-            'spouse_attending' => self::yesNo($cells[5]),
+            'spouse_attendance_status' => self::attendanceStatus($cells[5]),
             'spouse_name' => self::text($cells[10]),
             'import_key' => $nic !== null ? 'nic:'.$nic : 'phone:'.$phone,
         ]);
@@ -68,7 +69,7 @@ final class ParticipantImportRow
      *     batch_mapper_name: ?string,
      *     phone: ?string,
      *     nic: ?string,
-     *     spouse_attending: bool,
+     *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
      *     import_key: string
      * }
@@ -92,9 +93,13 @@ final class ParticipantImportRow
         return $value === null ? null : Batch::normalizeExcelMapperName($value);
     }
 
-    private static function yesNo(string $value): bool
+    private static function attendanceStatus(string $value): AttendanceStatus
     {
-        return Str::lower(Str::squish($value)) === 'yes';
+        return match (Str::lower(Str::squish($value))) {
+            'yes', 'y', 'true', '1', 'attending' => AttendanceStatus::Attending,
+            'maybe', 'tentative', 'not sure', 'notsure', 'unsure' => AttendanceStatus::Tentative,
+            default => AttendanceStatus::NotAttending,
+        };
     }
 
     private static function normalizePhone(string $value): ?string

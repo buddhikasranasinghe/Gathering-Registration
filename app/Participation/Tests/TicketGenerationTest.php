@@ -6,6 +6,7 @@ namespace App\Participation\Tests;
 
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -170,6 +171,49 @@ final class TicketGenerationTest extends TestCase
         )->assertSessionHasErrors('ticket');
 
         $this->assertSame(0, IssuedTicket::query()->count());
+    }
+
+    #[Test]
+    public function it_refuses_to_generate_a_ticket_when_the_participant_is_only_tentative(): void
+    {
+        $participant = Participant::factory()->create([
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.tickets.store', $participant),
+        )->assertSessionHasErrors('ticket');
+
+        $this->assertSame(0, IssuedTicket::query()->count());
+    }
+
+    #[Test]
+    public function it_excludes_tentative_relations_from_the_ticket_and_its_price(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        config()->set('tickets.storage_disk', 'local');
+        config()->set('tickets.price_per_person', 4000);
+
+        $participant = Participant::factory()->create(['email' => 'anita@example.test']);
+        Participant::factory()
+            ->relationTo($participant, ParticipantRelation::Spouse)
+            ->create([
+                'name' => 'Rohan Perera',
+                'attendance_status' => AttendanceStatus::Tentative,
+            ]);
+        Payment::factory()->for($participant)->create(['amount' => '8000.00']);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.tickets.store', $participant),
+        )->assertRedirect();
+
+        $ticket = IssuedTicket::query()->sole();
+
+        $this->assertSame(4000.0, (float) $ticket->ticket_price);
+        $this->assertSame([
+            ['name' => $participant->name, 'relation' => null],
+        ], $ticket->attendees);
     }
 
     #[Test]

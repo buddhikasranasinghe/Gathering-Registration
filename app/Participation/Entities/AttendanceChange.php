@@ -15,13 +15,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'participant_id',
     'participant_from',
+    'participant_status_from',
     'participant_to',
+    'participant_status_to',
     'relation_id',
     'relation_type',
     'relation_name_from',
     'relation_name_to',
     'relation_from',
+    'relation_status_from',
     'relation_to',
+    'relation_status_to',
     'changed_by',
 ])]
 #[UseFactory(AttendanceChangeFactory::class)]
@@ -34,10 +38,14 @@ class AttendanceChange extends Model
     {
         return [
             'participant_from' => 'boolean',
+            'participant_status_from' => AttendanceStatus::class,
             'participant_to' => 'boolean',
+            'participant_status_to' => AttendanceStatus::class,
             'relation_type' => ParticipantRelation::class,
             'relation_from' => 'boolean',
+            'relation_status_from' => AttendanceStatus::class,
             'relation_to' => 'boolean',
+            'relation_status_to' => AttendanceStatus::class,
         ];
     }
 
@@ -72,15 +80,21 @@ class AttendanceChange extends Model
     {
         $changes = [];
 
-        if ($this->participant_from !== $this->participant_to) {
-            $changes[] = 'Participant: '.$this->attendanceLabel($this->participant_from).' → '.$this->attendanceLabel($this->participant_to);
+        $participantFrom = $this->attendanceStatus($this->participant_status_from, $this->participant_from);
+        $participantTo = $this->attendanceStatus($this->participant_status_to, $this->participant_to);
+
+        if ($participantFrom !== $participantTo) {
+            $changes[] = 'Participant: '.$this->attendanceLabel($participantFrom).' → '.$this->attendanceLabel($participantTo);
         }
 
         $relationLabel = $this->relation_type?->label() ?? 'relation';
 
-        if ($this->relation_from === null && $this->relation_to !== null) {
-            $changes[] = 'Added '.$this->relation_name_to.' ('.$relationLabel.') as '.$this->attendanceLabel($this->relation_to);
-        } elseif ($this->relation_to === null && $this->relation_from !== null) {
+        $relationFrom = $this->attendanceStatus($this->relation_status_from, $this->relation_from);
+        $relationTo = $this->attendanceStatus($this->relation_status_to, $this->relation_to);
+
+        if ($relationFrom === null && $relationTo !== null) {
+            $changes[] = 'Added '.$this->relation_name_to.' ('.$relationLabel.') as '.$this->attendanceLabel($relationTo);
+        } elseif ($relationTo === null && $relationFrom !== null) {
             $changes[] = 'Removed '.$this->relation_name_from.' ('.$relationLabel.')';
         } else {
             if ($this->relation_name_from !== $this->relation_name_to
@@ -88,16 +102,29 @@ class AttendanceChange extends Model
                 $changes[] = 'Relation name: '.($this->relation_name_from ?? 'none').' → '.($this->relation_name_to ?? 'none');
             }
 
-            if ($this->relation_from !== $this->relation_to && $this->relation_from !== null) {
-                $changes[] = ($this->relation_name_to ?? $relationLabel).': '.$this->attendanceLabel($this->relation_from).' → '.$this->attendanceLabel($this->relation_to);
+            if ($relationFrom !== $relationTo && $relationFrom !== null) {
+                $changes[] = ($this->relation_name_to ?? $relationLabel).': '.$this->attendanceLabel($relationFrom).' → '.$this->attendanceLabel($relationTo);
             }
         }
 
         return $changes;
     }
 
-    private function attendanceLabel(bool $attending): string
+    private function attendanceStatus(?AttendanceStatus $status, ?bool $attending): ?AttendanceStatus
     {
-        return $attending ? 'Attending' : 'Not attending';
+        if ($status !== null) {
+            return $status;
+        }
+
+        return match ($attending) {
+            true => AttendanceStatus::Attending,
+            false => AttendanceStatus::NotAttending,
+            null => null,
+        };
+    }
+
+    private function attendanceLabel(?AttendanceStatus $status): string
+    {
+        return $status?->label() ?? 'Unknown';
     }
 }

@@ -17,7 +17,7 @@ final class TicketPriceCalculator
         $pricePerPerson = (float) config('tickets.price_per_person');
 
         $categories = [
-            'Participant' => ['unitPrice' => $pricePerPerson, 'quantity' => (int) $participant->attending],
+            'Participant' => ['unitPrice' => $pricePerPerson, 'quantity' => $participant->isAttending() ? 1 : 0],
             'Spouse' => ['unitPrice' => $pricePerPerson, 'quantity' => 0],
             'Child' => ['unitPrice' => (float) config('tickets.price_per_child'), 'quantity' => 0],
         ];
@@ -27,7 +27,7 @@ final class TicketPriceCalculator
             : $participant->relatedParticipants()->get();
 
         foreach ($relatedParticipants as $relation) {
-            if ($relation->archived_at !== null || ! $relation->attending) {
+            if ($relation->archived_at !== null || ! $relation->isAttending()) {
                 continue;
             }
 

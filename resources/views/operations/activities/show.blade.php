@@ -180,8 +180,11 @@
                         <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['returned'], 2) }}</dd>
                     </div>
                     <div class="glass-soft p-3">
-                        <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Available</dt>
-                        <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['available'], 2) }}</dd>
+                        <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Available to use</dt>
+                        <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($activityFunds['usable'], 2) }}</dd>
+                        @if ($activityFunds['reserve'] > 0)
+                            <p class="mt-1 text-xs text-rose-600 dark:text-rose-300">{{ number_format($activityFunds['reserve'], 2) }} reserved for refund</p>
+                        @endif
                     </div>
                 </dl>
 
@@ -199,7 +202,7 @@
                             :action="route('operations.activities.returns.store', $activity)"
                             :recipients="$returnRecipients"
                             :activities="null"
-                            :available="$activityFunds['available']"
+                            :available="$activityFunds['usable']"
                             id-prefix="activity-return"
                             recipient-label="Return to"
                             submit-label="Return leftover money"

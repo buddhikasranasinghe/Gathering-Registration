@@ -403,7 +403,7 @@ final class FundTransferTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeText('Sent by batches');
-        $response->assertSeeText('Confirmed balance in hand');
+        $response->assertSeeText('2,000.00 held, 1,000.00 usable');
         $response->assertSeeText('Pending handovers');
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['handedOver'] === 2000.0
             && $handovers['totals']['pending'] === 500.0

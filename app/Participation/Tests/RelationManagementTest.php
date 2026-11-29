@@ -8,9 +8,11 @@ use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
 use App\Participation\Entities\AttendanceChange;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantRelation;
+use App\Participation\Entities\Payment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -94,7 +96,7 @@ final class RelationManagementTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.relations.attendance.update', [$participant, $relation]),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertRedirect();
@@ -111,6 +113,43 @@ final class RelationManagementTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())
             ->get(route('participants.show', $participant))
             ->assertViewHas('summary', fn (array $summary): bool => $summary['ticketPrice'] === 4000.0);
+    }
+
+    #[Test]
+    public function when_a_relation_is_marked_tentative_then_its_price_is_removed_and_the_change_is_audited(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $participant = Participant::factory()->create();
+        $relation = Participant::factory()->relationTo($participant, ParticipantRelation::Spouse)->create([
+            'name' => 'Ruwani Perera',
+        ]);
+        Payment::factory()->for($participant)->create(['amount' => 8000]);
+        $admin = User::factory()->superAdmin()->create();
+
+        $response = $this->actingAs($admin)->post(
+            route('participants.relations.attendance.update', [$participant, $relation]),
+            ['attendance_status' => 'tentative'],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'Attendance updated.');
+
+        $relation->refresh();
+
+        $this->assertSame(AttendanceStatus::Tentative, $relation->attendance_status);
+        $this->assertFalse($relation->attending);
+        $this->assertSame(1, $participant->attendingCount());
+        $this->assertSame(
+            ['Ruwani Perera: Attending → Tentative'],
+            AttendanceChange::query()->sole()->changes(),
+        );
+
+        $this->actingAs($admin)->get(route('participants.show', $participant))
+            ->assertViewHas('summary', fn (array $summary): bool => $summary['ticketPrice'] === 4000.0
+                && $summary['totalPaid'] === 8000.0
+                && $summary['remaining'] === 0.0
+                && $summary['refund'] === 4000.0);
     }
 
     #[Test]
@@ -155,7 +194,7 @@ final class RelationManagementTest extends TestCase
 
         $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.relations.attendance.update', [$participant, $relation]),
-            ['attending' => '1'],
+            ['attendance_status' => 'attending'],
         )->assertRedirect();
 
         $this->assertTrue($relation->refresh()->attending);
@@ -194,7 +233,7 @@ final class RelationManagementTest extends TestCase
 
         $this->actingAs($admin)->post(
             route('participants.relations.attendance.update', [$participant, $relation]),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         )->assertNotFound();
 
         $this->actingAs($admin)->delete(

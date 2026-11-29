@@ -40,6 +40,17 @@ final class ActivityFundsServiceTest extends TestCase
     }
 
     #[Test]
+    public function test_excludes_the_refund_reserve_from_the_cash_balance(): void
+    {
+        $activity = Activity::factory()->create(['budget_amount' => 10000]);
+        ActivityExpense::factory()->for($activity)->create(['amount' => '2000.00']);
+
+        $summary = app(ActivityFundsService::class)->summary(90000.0, 10000.0);
+
+        $this->assertSame(78000.0, $summary['totals']['cashBalance']);
+    }
+
+    #[Test]
     public function test_reports_negative_budget_and_cash_balances(): void
     {
         $activity = Activity::factory()->create(['budget_amount' => 10000]);

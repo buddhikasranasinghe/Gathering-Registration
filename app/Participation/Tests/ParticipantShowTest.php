@@ -7,6 +7,7 @@ namespace App\Participation\Tests;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Participation\Entities\AttendanceChange;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -34,7 +35,29 @@ final class ParticipantShowTest extends TestCase
         $response->assertSee('Total ticket price');
         $response->assertSee('More information');
         $response->assertSee('data-history-open="attendance-history"', false);
-        $response->assertSee('name="attending" value="0"', false);
+        $response->assertSee('name="attendance_status"', false);
+        $response->assertSee('value="tentative"', false);
+        $response->assertSee('Tentative');
+    }
+
+    #[Test]
+    public function when_a_participant_is_tentative_then_the_details_page_shows_tentative_as_selected(): void
+    {
+        $participant = Participant::factory()->create(['attendance_status' => AttendanceStatus::Tentative]);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.show', $participant));
+
+        $response->assertOk();
+
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+
+        $selected = $xpath->query('//select[@name="attendance_status"]/option[@selected]');
+
+        $this->assertSame(1, $selected->length);
+        $this->assertSame(AttendanceStatus::Tentative->value, $selected->item(0)?->getAttribute('value'));
     }
 
     #[Test]

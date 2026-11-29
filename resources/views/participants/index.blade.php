@@ -157,8 +157,9 @@
                 <label for="attendance" class="label">Attendance</label>
                 <select id="attendance" name="attendance" class="field mt-1.5">
                     <option value="">All attendance</option>
-                    <option value="attending" @selected($filters['attendance'] === true)>Attending</option>
-                    <option value="not_attending" @selected($filters['attendance'] === false)>Not attending</option>
+                    @foreach (\App\Participation\Entities\AttendanceStatus::cases() as $option)
+                        <option value="{{ $option->value }}" @selected($filters['attendance'] === $option)>{{ $option->label() }}</option>
+                    @endforeach
                 </select>
             </div>
 

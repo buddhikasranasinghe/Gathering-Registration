@@ -10,6 +10,7 @@ use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\IssuedTicket;
@@ -502,6 +503,7 @@ final class AuditEntryPresenter
             'reference' => 'Reference',
             'note' => 'Note',
             'attending' => 'Attending',
+            'attendance_status' => 'Attendance',
         ][$field] ?? Str::headline($field);
     }
 
@@ -527,6 +529,7 @@ final class AuditEntryPresenter
             'role' => UserRole::tryFrom($value)?->label() ?? Str::headline($value),
             'status' => Str::headline($value),
             'attending' => filter_var($value, FILTER_VALIDATE_BOOLEAN) ? 'Yes' : 'No',
+            'attendance_status' => AttendanceStatus::tryFrom($value)?->label() ?? Str::headline($value),
             default => $value,
         };
     }

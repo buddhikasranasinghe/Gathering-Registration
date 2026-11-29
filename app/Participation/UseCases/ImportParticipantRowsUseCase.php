@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Participation\UseCases;
 
 use App\Identity\Entities\User;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantImportRun;
@@ -91,7 +92,7 @@ final class ImportParticipantRowsUseCase
      *     call_name: ?string,
      *     phone: ?string,
      *     nic: ?string,
-     *     spouse_attending: bool,
+     *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
      *     import_key: string,
      *     batch_id: ?int
@@ -101,8 +102,8 @@ final class ImportParticipantRowsUseCase
     private function upsert(array $attributes, \DateTimeInterface $importedAt): string
     {
         $spouseName = $attributes['spouse_name'];
-        $spouseAttending = $attributes['spouse_attending'];
-        unset($attributes['spouse_name'], $attributes['spouse_attending']);
+        $spouseAttendanceStatus = $attributes['spouse_attendance_status'];
+        unset($attributes['spouse_name'], $attributes['spouse_attendance_status']);
 
         $participant = $this->findExisting($attributes);
 
@@ -113,7 +114,7 @@ final class ImportParticipantRowsUseCase
             ]);
 
             $this->syncUserBatch($participant);
-            $this->syncSpouseRelation($participant, $spouseName, $spouseAttending, $importedAt);
+            $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
 
             return 'added';
         }
@@ -129,7 +130,7 @@ final class ImportParticipantRowsUseCase
         $participant->last_imported_at = $importedAt;
         $participant->save();
         $this->syncUserBatch($participant);
-        $this->syncSpouseRelation($participant, $spouseName, $spouseAttending, $importedAt);
+        $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
 
         return $changed ? 'updated' : 'unchanged';
     }
@@ -137,7 +138,7 @@ final class ImportParticipantRowsUseCase
     private function syncSpouseRelation(
         Participant $participant,
         ?string $spouseName,
-        bool $spouseAttending,
+        AttendanceStatus $spouseAttendanceStatus,
         \DateTimeInterface $importedAt,
     ): void {
         if ($spouseName === null) {
@@ -158,7 +159,7 @@ final class ImportParticipantRowsUseCase
             $participant->relatedParticipants()->create([
                 'name' => $spouseName,
                 'batch_id' => $participant->batch_id,
-                'attending' => $spouseAttending,
+                'attendance_status' => $spouseAttendanceStatus,
                 'attendance_manually_set' => false,
                 'relation' => ParticipantRelation::Spouse,
                 'last_imported_at' => $importedAt,
@@ -174,7 +175,7 @@ final class ImportParticipantRowsUseCase
         $relation->fill([
             'name' => $spouseName,
             'batch_id' => $participant->batch_id,
-            'attending' => $spouseAttending,
+            'attendance_status' => $spouseAttendanceStatus,
             'last_imported_at' => $importedAt,
         ])->save();
     }

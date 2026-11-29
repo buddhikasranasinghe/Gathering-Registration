@@ -89,26 +89,22 @@
                                 </div>
 
                                 <div class="flex shrink-0 items-center gap-2.5">
-                                    <span class="text-xs font-medium {{ $participant->attending ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">
-                                        {{ $participant->attending ? 'Attending' : 'Not attending' }}
-                                    </span>
+                                    <label class="sr-only" for="attendance-participant-{{ $participant->getKey() }}">
+                                        Attendance for {{ $participant->name }}
+                                    </label>
 
                                     <form method="POST" action="{{ route('participants.attendance.update', $participant) }}">
                                         @csrf
-                                        <input type="hidden" name="attending" value="0">
-                                        <label class="relative inline-flex h-6 w-11 cursor-pointer items-center">
-                                            <input
-                                                type="checkbox"
-                                                name="attending"
-                                                value="1"
-                                                @checked($participant->attending)
-                                                data-attendance-toggle
-                                                aria-label="Attendance for {{ $participant->name }}"
-                                                class="peer sr-only"
-                                            >
-                                            <span class="absolute inset-0 rounded-full bg-slate-300/80 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-violet-500 dark:bg-white/15 dark:peer-checked:bg-emerald-500"></span>
-                                            <span class="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"></span>
-                                        </label>
+                                        <select
+                                            id="attendance-participant-{{ $participant->getKey() }}"
+                                            name="attendance_status"
+                                            class="field w-36 py-1.5 text-xs"
+                                            data-attendance-select
+                                        >
+                                            @foreach (\App\Participation\Entities\AttendanceStatus::cases() as $status)
+                                                <option value="{{ $status->value }}" @selected($participant->attendanceStatus() === $status)>{{ $status->label() }}</option>
+                                            @endforeach
+                                        </select>
                                     </form>
                                 </div>
                             </div>
@@ -123,26 +119,22 @@
                                     </div>
 
                                     <div class="flex shrink-0 items-center gap-2.5">
-                                        <span class="text-xs font-medium {{ $relation->attending ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">
-                                            {{ $relation->attending ? 'Attending' : 'Not attending' }}
-                                        </span>
+                                        <label class="sr-only" for="attendance-relation-{{ $relation->getKey() }}">
+                                            Attendance for {{ $relation->name }}
+                                        </label>
 
                                         <form method="POST" action="{{ route('participants.relations.attendance.update', [$participant, $relation]) }}">
                                             @csrf
-                                            <input type="hidden" name="attending" value="0">
-                                            <label class="relative inline-flex h-6 w-11 cursor-pointer items-center">
-                                                <input
-                                                    type="checkbox"
-                                                    name="attending"
-                                                    value="1"
-                                                    @checked($relation->attending)
-                                                    data-attendance-toggle
-                                                    aria-label="Attendance for {{ $relation->name }}"
-                                                    class="peer sr-only"
-                                                >
-                                                <span class="absolute inset-0 rounded-full bg-slate-300/80 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-violet-500 dark:bg-white/15 dark:peer-checked:bg-emerald-500"></span>
-                                                <span class="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"></span>
-                                            </label>
+                                            <select
+                                                id="attendance-relation-{{ $relation->getKey() }}"
+                                                name="attendance_status"
+                                                class="field w-36 py-1.5 text-xs"
+                                                data-attendance-select
+                                            >
+                                                @foreach (\App\Participation\Entities\AttendanceStatus::cases() as $status)
+                                                    <option value="{{ $status->value }}" @selected($relation->attendanceStatus() === $status)>{{ $status->label() }}</option>
+                                                @endforeach
+                                            </select>
                                         </form>
 
                                         <form method="POST" action="{{ route('participants.relations.destroy', [$participant, $relation]) }}">
@@ -232,9 +224,9 @@
                     </div>
                 </div>
 
-                @if ($hasIssuedTickets && (! $participant->attending || $participant->relatedParticipants->contains(fn ($relation): bool => ! $relation->attending)))
+                @if ($hasIssuedTickets && (! $participant->isAttending() || $participant->relatedParticipants->contains(fn ($relation): bool => ! $relation->isAttending())))
                     <p class="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/35 bg-amber-400/15 px-4 py-3 text-sm font-medium text-amber-900 dark:text-amber-100">
-                        A ticket has already been issued while someone is not attending. Review the ticket manually.
+                        A ticket has already been issued while someone is not confirmed as attending. Review the ticket manually.
                     </p>
                 @endif
 

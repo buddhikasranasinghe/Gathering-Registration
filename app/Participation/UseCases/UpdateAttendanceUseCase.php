@@ -14,21 +14,23 @@ final class UpdateAttendanceUseCase
     {
         return DB::transaction(function () use ($request): ?AttendanceChange {
             $participant = $request->participant;
-            $attendingFrom = (bool) $participant->attending;
+            $statusFrom = $participant->attendanceStatus();
 
             $participant->fill([
-                'attending' => $request->attending,
+                'attendance_status' => $request->status,
                 'attendance_manually_set' => true,
             ])->save();
 
-            if ($attendingFrom === $request->attending) {
+            if ($statusFrom === $request->status) {
                 return null;
             }
 
             return AttendanceChange::query()->create([
                 'participant_id' => $participant->getKey(),
-                'participant_from' => $attendingFrom,
-                'participant_to' => $request->attending,
+                'participant_from' => $statusFrom->isAttending(),
+                'participant_status_from' => $statusFrom,
+                'participant_to' => $request->status->isAttending(),
+                'participant_status_to' => $request->status,
                 'changed_by' => $request->changedBy->getKey(),
             ]);
         });

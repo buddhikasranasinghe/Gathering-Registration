@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Identity\Entities\User;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantRelation;
@@ -29,7 +30,7 @@ class ParticipantFactory extends Factory
             'batch_id' => null,
             'phone' => null,
             'nic' => null,
-            'attending' => true,
+            'attendance_status' => AttendanceStatus::Attending,
             'attendance_manually_set' => false,
             'primary_participant_id' => null,
             'relation' => null,
@@ -56,6 +57,16 @@ class ParticipantFactory extends Factory
     }
 
     /**
+     * Indicate that the participant is unsure about attending.
+     */
+    public function tentative(): static
+    {
+        return $this->state(fn (): array => [
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+    }
+
+    /**
      * Indicate that this participant is a relation attending with another participant.
      */
     public function relationTo(Participant $participant, ParticipantRelation $relation): static
@@ -63,7 +74,7 @@ class ParticipantFactory extends Factory
         return $this->state(fn (): array => [
             'primary_participant_id' => $participant->getKey(),
             'batch_id' => $participant->batch_id,
-            'attending' => true,
+            'attendance_status' => AttendanceStatus::Attending,
             'relation' => $relation,
         ]);
     }

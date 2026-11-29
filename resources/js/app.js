@@ -1054,8 +1054,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.querySelectorAll('[data-attendance-toggle]').forEach((toggle) => {
-        toggle.addEventListener('change', () => toggle.form?.requestSubmit());
+    document.querySelectorAll('[data-attendance-select]').forEach((select) => {
+        select.addEventListener('change', () => select.form?.requestSubmit());
     });
 
     document.querySelectorAll('[data-open-tab]').forEach((link) => {

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'phone',
     'nic',
     'attending',
+    'attendance_status',
     'attendance_manually_set',
     'primary_participant_id',
     'relation',
@@ -37,6 +38,23 @@ class Participant extends Model
     /** @use HasFactory<ParticipantFactory> */
     use AuditsActivity, HasFactory;
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $participant): void {
+            if ($participant->isDirty('attending')) {
+                $participant->attributes['attendance_status'] = $participant->attending
+                    ? AttendanceStatus::Attending->value
+                    : AttendanceStatus::NotAttending->value;
+
+                return;
+            }
+
+            if ($participant->isDirty('attendance_status')) {
+                $participant->attributes['attending'] = $participant->attendanceStatus()->isAttending();
+            }
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -46,11 +64,36 @@ class Participant extends Model
     {
         return [
             'attending' => 'boolean',
+            'attendance_status' => AttendanceStatus::class,
             'attendance_manually_set' => 'boolean',
             'relation' => ParticipantRelation::class,
             'last_imported_at' => 'datetime',
             'archived_at' => 'datetime',
         ];
+    }
+
+    public function attendanceStatus(): AttendanceStatus
+    {
+        return $this->attendance_status ?? ($this->attending
+            ? AttendanceStatus::Attending
+            : AttendanceStatus::NotAttending);
+    }
+
+    public function isAttending(): bool
+    {
+        return $this->attendanceStatus()->isAttending();
+    }
+
+    public function setAttendingAttribute(mixed $value): void
+    {
+        $this->attributes['attending'] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function setAttendanceStatusAttribute(AttendanceStatus|string $value): void
+    {
+        $status = $value instanceof AttendanceStatus ? $value : AttendanceStatus::from($value);
+
+        $this->attributes['attendance_status'] = $status->value;
     }
 
     /**
@@ -134,9 +177,9 @@ class Participant extends Model
     public function attendingCount(): int
     {
         $attendingRelations = $this->relationLoaded('relatedParticipants')
-            ? $this->relatedParticipants->where('attending', true)->count()
-            : $this->relatedParticipants()->where('attending', true)->count();
+            ? $this->relatedParticipants->filter(fn (Participant $relation): bool => $relation->isAttending())->count()
+            : $this->relatedParticipants()->where('attendance_status', AttendanceStatus::Attending->value)->count();
 
-        return ($this->attending ? 1 : 0) + $attendingRelations;
+        return ($this->isAttending() ? 1 : 0) + $attendingRelations;
     }
 }

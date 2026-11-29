@@ -108,8 +108,8 @@
                         </div>
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">In hand</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['inHand'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Available to hand over</p>
+                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['usableInHand'], 2) }}</dd>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ number_format($handovers['inHand'], 2) }} held, {{ number_format($handovers['reserve'], 2) }} reserved</p>
                         </div>
                     </dl>
                 </x-ui.glass-card>
@@ -269,6 +269,9 @@
                                                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                                     {{ $row['priceSource'] === 'issued_ticket' ? 'Active ticket price' : 'Current ticket pricing' }}
                                                 </p>
+                                                @if ($row['refundDue'])
+                                                    <p class="mt-1"><x-ui.badge tone="rose">Refund due {{ number_format($row['refundable'], 2) }}</x-ui.badge></p>
+                                                @endif
                                             </td>
                                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($row['expected'], 2) }}</td>
                                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($row['collected'], 2) }}</td>
@@ -327,9 +330,9 @@
                 />
                 <x-ui.stat-card
                     label="Balance in hand"
-                    :value="number_format($handovers['inHand'], 2)"
-                    :tone="$handovers['inHand'] < 0 ? 'rose' : 'emerald'"
-                    hint="Collected plus received minus sent"
+                    :value="number_format($handovers['usableInHand'], 2)"
+                    :tone="$handovers['usableInHand'] < 0 ? 'rose' : 'emerald'"
+                    :hint="number_format($handovers['inHand'], 2).' held, '.number_format($handovers['reserve'], 2).' reserved'"
                 />
             </div>
 
@@ -356,7 +359,7 @@
                         :action="route('fund-transfers.store', $batch)"
                         :recipients="$recipients"
                         :activities="$activities"
-                        :available="$handovers['inHand']"
+                        :available="$handovers['usableInHand']"
                         id-prefix="batch-send"
                         empty-message="There are no recipients available yet. Assign an organiser or add a Main Treasurer first."
                     />

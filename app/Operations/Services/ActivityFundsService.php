@@ -15,7 +15,7 @@ final class ActivityFundsService
      *     activities: Collection<int, Activity>
      * }
      */
-    public function summary(float $participantCollections): array
+    public function summary(float $participantCollections, float $refundable = 0.0): array
     {
         $activities = Activity::query()
             ->withSum('expenses', 'amount')
@@ -34,7 +34,7 @@ final class ActivityFundsService
                 'allocated' => $allocated,
                 'paidToActivities' => $paidToActivities,
                 'unspentBudget' => round($allocated - $paidToActivities, 2),
-                'cashBalance' => round($participantCollections - $paidToActivities, 2),
+                'cashBalance' => round(max(0.0, $participantCollections - $refundable) - $paidToActivities, 2),
             ],
             'activities' => $activities,
         ];

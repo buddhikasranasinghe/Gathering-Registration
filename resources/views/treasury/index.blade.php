@@ -58,13 +58,13 @@
                     label="Outstanding"
                     :value="number_format($totals['remaining'], 2)"
                     tone="amber"
-                    hint="Still to be collected"
+                    hint="Still to be collected from confirmed attendees"
                 />
                 <x-ui.stat-card
                     label="Refundable"
                     :value="number_format($totals['refundable'], 2)"
                     tone="rose"
-                    hint="Collected above the expected amount"
+                    hint="Kept aside, not usable"
                 />
             </div>
 
@@ -86,6 +86,14 @@
                                 {{ $totals['needsAttention'] }} to follow up &rarr;
                             </a>
                         </li>
+                        @if ($totals['refundDue'] > 0)
+                            <li class="flex items-start justify-between gap-3">
+                                <span class="text-slate-600 dark:text-slate-300">Refunds to review</span>
+                                <a href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'settled']) }}" class="link whitespace-nowrap text-xs">
+                                    {{ $totals['refundDue'] }} to review &rarr;
+                                </a>
+                            </li>
+                        @endif
                         <li class="flex items-start justify-between gap-3">
                             <span class="text-slate-600 dark:text-slate-300">Activity budgets over budget</span>
                             <a href="{{ route('treasury.index', ['section' => 'activity']) }}" class="link whitespace-nowrap text-xs">
@@ -108,10 +116,15 @@
                     subtitle="Where the collected money is right now."
                     class="lg:col-span-2"
                 >
-                    <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                    <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Collected</dt>
                             <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($totals['collected'], 2) }}</dd>
+                        </div>
+                        <div class="glass-soft p-4">
+                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Reserved for refund</dt>
+                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-rose-700 dark:text-rose-300">{{ number_format($totals['refundable'], 2) }}</dd>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Do not spend</p>
                         </div>
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Handed over</dt>
@@ -120,7 +133,7 @@
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">In hand</dt>
                             <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['totals']['inHand'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Held by batches</p>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ number_format($handovers['totals']['usableInHand'], 2) }} usable by batches</p>
                         </div>
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Paid to activities</dt>
@@ -129,7 +142,7 @@
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">After activity payments</dt>
                             <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($funds['totals']['cashBalance'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Collections minus spending</p>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Usable collections minus spending</p>
                         </div>
                     </dl>
                 </x-ui.glass-card>
@@ -171,6 +184,7 @@
                                     </td>
                                     <td class="px-4 py-3 text-right tabular-nums">
                                         {{ number_format($group['inHand'], 2) }}
+                                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ number_format($group['usableInHand'], 2) }} usable</p>
                                         <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ number_format($group['handedOver'], 2) }} handed over</p>
                                     </td>
                                     <td class="px-4 py-3">
@@ -178,6 +192,8 @@
                                             <x-ui.badge tone="amber">Handover pending</x-ui.badge>
                                         @elseif ($group['needsAttention'] > 0)
                                             <x-ui.badge tone="amber">{{ $group['needsAttention'] }} owed</x-ui.badge>
+                                        @elseif ($group['refundDue'] > 0)
+                                            <x-ui.badge tone="rose">{{ $group['refundDue'] }} refund due</x-ui.badge>
                                         @else
                                             <x-ui.badge tone="emerald">Up to date</x-ui.badge>
                                         @endif
@@ -376,6 +392,9 @@
                                                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                                     {{ $row['priceSource'] === 'issued_ticket' ? 'Active ticket price' : 'Current ticket pricing' }}
                                                 </p>
+                                                @if ($row['refundDue'])
+                                                    <p class="mt-1"><x-ui.badge tone="rose">Refund due {{ number_format($row['refundable'], 2) }}</x-ui.badge></p>
+                                                @endif
                                             </td>
                                             <td class="px-4 py-3">{{ $row['batchName'] }}</td>
                                             <td class="px-4 py-3 text-right tabular-nums">{{ number_format($row['expected'], 2) }}</td>
@@ -423,15 +442,15 @@
                 />
                 <x-ui.stat-card
                     label="With Main Treasurer"
-                    :value="number_format($handovers['totals']['withMain'], 2)"
+                    :value="number_format($handovers['totals']['usableWithMain'], 2)"
                     tone="emerald"
-                    hint="Confirmed balance in hand"
+                    :hint="number_format($handovers['totals']['withMain'], 2).' held, '.number_format($handovers['totals']['usableWithMain'], 2).' usable'"
                 />
                 <x-ui.stat-card
                     label="With organisers"
-                    :value="number_format($handovers['totals']['withOrganisers'], 2)"
+                    :value="number_format($handovers['totals']['usableWithOrganisers'], 2)"
                     tone="amber"
-                    hint="Activity money not yet returned or spent"
+                    :hint="number_format($handovers['totals']['withOrganisers'], 2).' held, '.number_format($handovers['totals']['usableWithOrganisers'], 2).' usable'"
                 />
                 <x-ui.stat-card
                     label="Pending confirmation"
@@ -464,7 +483,7 @@
                         :action="route('fund-transfers.main.store')"
                         :recipients="$mainRecipients"
                         :activities="$activities"
-                        :available="$handovers['totals']['withMain']"
+                        :available="$handovers['totals']['usableWithMain']"
                         id-prefix="main-send"
                         submit-label="Send money"
                         empty-message="Add a batch treasurer or assign an organiser before sending money."

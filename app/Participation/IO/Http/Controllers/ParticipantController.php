@@ -6,6 +6,7 @@ namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantImportRun;
@@ -58,7 +59,7 @@ class ParticipantController extends Controller
                 'relations' => $this->participantsFor($user)
                     ->whereNull('archived_at')
                     ->whereNotNull('primary_participant_id')
-                    ->where('attending', true)
+                    ->where('attendance_status', AttendanceStatus::Attending->value)
                     ->count(),
             ],
             'canImport' => $user->isSuperAdmin(),
@@ -68,24 +69,20 @@ class ParticipantController extends Controller
     }
 
     /**
-     * @return array{search: string, batchId: ?int, attendance: ?bool, status: ?ParticipantProgressStatus}
+     * @return array{search: string, batchId: ?int, attendance: ?AttendanceStatus, status: ?ParticipantProgressStatus}
      */
     private function filters(Request $request): array
     {
         return [
             'search' => trim((string) $request->query('search', '')),
             'batchId' => $request->integer('batch_id') ?: null,
-            'attendance' => match ($request->string('attendance')->toString()) {
-                'attending' => true,
-                'not_attending' => false,
-                default => null,
-            },
+            'attendance' => AttendanceStatus::tryFrom($request->string('attendance')->toString()),
             'status' => ParticipantProgressStatus::tryFrom($request->string('status')->toString()),
         ];
     }
 
     /**
-     * @param  array{search: string, batchId: ?int, attendance: ?bool, status: ?ParticipantProgressStatus}  $filters
+     * @param  array{search: string, batchId: ?int, attendance: ?AttendanceStatus, status: ?ParticipantProgressStatus}  $filters
      * @return LengthAwarePaginator<int, Participant>
      */
     private function participants(array $filters, User $user): LengthAwarePaginator
@@ -93,7 +90,7 @@ class ParticipantController extends Controller
         $query = $this->participantsFor($user)
             ->with([
                 'batch:id,name',
-                'relatedParticipants:id,primary_participant_id,name,relation,attending,archived_at',
+                'relatedParticipants:id,primary_participant_id,name,relation,attendance_status,archived_at',
                 'relatedParticipants.payments:id,participant_id,amount',
                 'payments:id,participant_id,amount',
                 'issuedTickets:id,participant_id,status',
@@ -106,18 +103,23 @@ class ParticipantController extends Controller
         }
 
         if ($filters['attendance'] !== null) {
-            if ($filters['attendance']) {
-                $query->where(function (Builder $query): void {
-                    $query->where('attending', true)
+            $status = $filters['attendance'];
+
+            if ($status === AttendanceStatus::NotAttending) {
+                $query->where('attendance_status', $status->value)
+                    ->whereDoesntHave('relatedParticipants', fn (Builder $relation): Builder => $relation
+                        ->whereIn('attendance_status', [
+                            AttendanceStatus::Attending->value,
+                            AttendanceStatus::Tentative->value,
+                        ])
+                        ->whereNull('archived_at'));
+            } else {
+                $query->where(function (Builder $query) use ($status): void {
+                    $query->where('attendance_status', $status->value)
                         ->orWhereHas('relatedParticipants', fn (Builder $relation): Builder => $relation
-                            ->where('attending', true)
+                            ->where('attendance_status', $status->value)
                             ->whereNull('archived_at'));
                 });
-            } else {
-                $query->where('attending', false)
-                    ->whereDoesntHave('relatedParticipants', fn (Builder $relation): Builder => $relation
-                        ->where('attending', true)
-                        ->whereNull('archived_at'));
             }
         }
 
@@ -156,7 +158,8 @@ class ParticipantController extends Controller
 
         $activeTicket = "EXISTS (SELECT 1 FROM issued_tickets WHERE issued_tickets.participant_id = participants.id AND issued_tickets.status = 'active')";
         $householdPaid = 'COALESCE((SELECT SUM(payments.amount) FROM payments WHERE payments.participant_id = participants.id OR payments.participant_id IN (SELECT relations.id FROM participants AS relations WHERE relations.primary_participant_id = participants.id AND relations.archived_at IS NULL)), 0)';
-        $requiredAmount = "(CASE WHEN participants.attending = TRUE THEN {$adultPrice} ELSE 0 END) + COALESCE((SELECT SUM(CASE WHEN relations.relation = 'child' THEN {$childPrice} ELSE {$adultPrice} END) FROM participants AS relations WHERE relations.primary_participant_id = participants.id AND relations.attending = TRUE AND relations.archived_at IS NULL), 0)";
+        $attending = AttendanceStatus::Attending->value;
+        $requiredAmount = "(CASE WHEN participants.attendance_status = '{$attending}' THEN {$adultPrice} ELSE 0 END) + COALESCE((SELECT SUM(CASE WHEN relations.relation = 'child' THEN {$childPrice} ELSE {$adultPrice} END) FROM participants AS relations WHERE relations.primary_participant_id = participants.id AND relations.attendance_status = '{$attending}' AND relations.archived_at IS NULL), 0)";
 
         $condition = match ($status) {
             ParticipantProgressStatus::TicketIssued => $activeTicket,

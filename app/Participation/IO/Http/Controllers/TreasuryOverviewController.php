@@ -8,6 +8,7 @@ use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Operations\Services\ActivityFundsService;
 use App\Participation\Services\FundTransferService;
+use App\Participation\Services\RefundReserveService;
 use App\Participation\Services\TreasuryPageSections;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
@@ -23,6 +24,7 @@ class TreasuryOverviewController extends Controller
         ActivityFundsService $funds,
         TreasuryParticipantFilters $filters,
         FundTransferService $transfers,
+        RefundReserveService $reserves,
         TreasuryPageSections $sections,
     ): View|RedirectResponse {
         /** @var User $user */
@@ -38,7 +40,7 @@ class TreasuryOverviewController extends Controller
 
         $report = $reports->overview();
         $viewFilters = $filters->fromRequest($request);
-        $activityFunds = $funds->summary($report['totals']['collected']);
+        $activityFunds = $funds->summary($report['totals']['collected'], $reserves->total());
         $handovers = $transfers->overview($report['batches']);
 
         return view('treasury.index', [

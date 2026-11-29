@@ -7,11 +7,13 @@ namespace App\Participation\Tests;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\ImportStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantImportRun;
 use App\Participation\Entities\ParticipantRelation;
+use App\Participation\Services\ParticipantImportRow;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -32,6 +34,40 @@ final class ParticipantImportTest extends TestCase
         );
 
         $this->assertCsvWasImported($response, $user, $batch);
+    }
+
+    #[DataProvider('tentativeAttendanceValues')]
+    #[Test]
+    public function it_maps_tentative_spreadsheet_values_to_the_tentative_status(string $value): void
+    {
+        $row = ParticipantImportRow::fromCells([
+            '',
+            'Maybe Person',
+            '',
+            '',
+            '0773370555',
+            $value,
+            '',
+            '',
+            '',
+            '933040186V',
+            'Ruwani Perera',
+        ], 2);
+
+        $this->assertNotNull($row);
+        $this->assertSame(AttendanceStatus::Tentative, $row->attributes()['spouse_attendance_status']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function tentativeAttendanceValues(): array
+    {
+        return [
+            'maybe' => ['maybe'],
+            'tentative' => ['tentative'],
+            'not sure' => ['not sure'],
+        ];
     }
 
     #[Test]
@@ -82,6 +118,28 @@ final class ParticipantImportTest extends TestCase
 
         $response->assertRedirect();
         $this->assertTrue($relation->refresh()->attending);
+    }
+
+    #[Test]
+    public function when_an_imported_spouse_attendance_says_maybe_then_the_partner_is_tentative(): void
+    {
+        $this->batchForImport();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.import'),
+            ['file' => UploadedFile::fake()->createWithContent('participants.csv', implode("\n", [
+                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
+                ',Uncertain Partner,,EXCEL BATCH 37,0773370557,Maybe,,,,933040187V,Ruwani Perera,',
+            ]))],
+        );
+
+        $response->assertRedirect();
+
+        $participant = Participant::query()->where('name', 'Uncertain Partner')->sole();
+        $relation = $participant->relatedParticipants()->sole();
+
+        $this->assertSame(AttendanceStatus::Tentative, $relation->attendance_status);
+        $this->assertFalse($relation->attending);
     }
 
     #[Test]

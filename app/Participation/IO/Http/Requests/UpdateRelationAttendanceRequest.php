@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Participation\IO\Http\Requests;
 
+use App\Participation\Entities\AttendanceStatus;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateRelationAttendanceRequest extends FormRequest
 {
@@ -20,7 +22,7 @@ class UpdateRelationAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'attending' => ['required', 'boolean'],
+            'attendance_status' => ['required', Rule::enum(AttendanceStatus::class)],
         ];
     }
 }

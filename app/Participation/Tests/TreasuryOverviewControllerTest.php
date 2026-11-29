@@ -196,8 +196,8 @@ final class TreasuryOverviewControllerTest extends TestCase
         $response->assertOk();
         $response->assertSeeText('Action required');
         $response->assertSeeText('All recorded payments');
-        $response->assertSeeText('Still to be collected');
-        $response->assertSeeText('Collected above the expected amount');
+        $response->assertSeeText('Still to be collected from confirmed attendees');
+        $response->assertSeeText('Kept aside, not usable');
         $response->assertDontSeeText('Needs attention');
         $response->assertViewHas('section', 'overview');
         $response->assertViewHas('filters', fn (array $filters): bool => $filters['activeTab'] === 'attention');

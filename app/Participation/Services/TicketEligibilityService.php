@@ -43,7 +43,7 @@ final class TicketEligibilityService
                 ->exists();
 
         $message = match (true) {
-            $attendees === [] => 'This participant is not attending, so a ticket cannot be generated.',
+            $attendees === [] => 'Nobody in this household is confirmed as attending, so a ticket cannot be generated.',
             $remaining > 0.0 => 'Payment is not complete. Outstanding balance: '.number_format($remaining, 2).'.',
             $hasActiveTicket => 'An active ticket already exists for this participant.',
             default => null,
@@ -107,7 +107,7 @@ final class TicketEligibilityService
     {
         $attendees = [];
 
-        if ($participant->attending) {
+        if ($participant->isAttending()) {
             $attendees[] = ['name' => $participant->name, 'relation' => null];
         }
 
@@ -116,7 +116,7 @@ final class TicketEligibilityService
             : $participant->relatedParticipants()->get();
 
         foreach ($relations as $relation) {
-            if ($relation->archived_at !== null || ! $relation->attending) {
+            if ($relation->archived_at !== null || ! $relation->isAttending()) {
                 continue;
             }
 

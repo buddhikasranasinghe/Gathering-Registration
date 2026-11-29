@@ -7,6 +7,7 @@ namespace App\Participation\Tests;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Participation\Entities\AttendanceChange;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -27,7 +28,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $response = $this->actingAs($admin)->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertRedirect();
@@ -47,13 +48,50 @@ final class AttendanceUpdateTest extends TestCase
     }
 
     #[Test]
+    public function when_a_participant_is_marked_tentative_then_it_is_not_counted_as_a_confirmed_attendee(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $participant = Participant::factory()->create(['name' => 'Maybe Person']);
+        Payment::factory()->for($participant)->create(['amount' => 4000]);
+        $admin = User::factory()->superAdmin()->create();
+
+        $response = $this->actingAs($admin)->post(
+            route('participants.attendance.update', $participant),
+            ['attendance_status' => 'tentative'],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'Attendance updated.');
+
+        $participant->refresh();
+
+        $this->assertSame(AttendanceStatus::Tentative, $participant->attendance_status);
+        $this->assertFalse($participant->attending);
+        $this->assertFalse($participant->isAttending());
+        $this->assertTrue($participant->attendance_manually_set);
+
+        $change = AttendanceChange::query()->sole();
+
+        $this->assertSame(AttendanceStatus::Attending, $change->participant_status_from);
+        $this->assertSame(AttendanceStatus::Tentative, $change->participant_status_to);
+        $this->assertSame(['Participant: Attending → Tentative'], $change->changes());
+
+        $this->actingAs($admin)->get(route('participants.show', $participant))
+            ->assertViewHas('summary', fn (array $summary): bool => $summary['ticketPrice'] === 0.0
+                && $summary['totalPaid'] === 4000.0
+                && $summary['remaining'] === 0.0
+                && $summary['refund'] === 4000.0);
+    }
+
+    #[Test]
     public function when_a_participant_later_decides_to_attend_then_the_decision_and_audit_are_saved(): void
     {
         $participant = Participant::factory()->create(['attending' => false]);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '1'],
+            ['attendance_status' => 'attending'],
         );
 
         $response->assertRedirect();
@@ -80,7 +118,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         )->assertRedirect();
 
         $response = $this->get(route('participants.show', $participant));
@@ -99,7 +137,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '1'],
+            ['attendance_status' => 'attending'],
         )->assertRedirect();
 
         $this->assertTrue($participant->refresh()->attendance_manually_set);
@@ -115,7 +153,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $response = $this->actingAs($admin)->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertRedirect();
@@ -132,7 +170,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $response = $this->actingAs($admin)->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertNotFound();
@@ -147,7 +185,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $response = $this->actingAs(User::factory()->create())->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertForbidden();
@@ -161,7 +199,7 @@ final class AttendanceUpdateTest extends TestCase
 
         $response = $this->post(
             route('participants.attendance.update', $participant),
-            ['attending' => '0'],
+            ['attendance_status' => 'not_attending'],
         );
 
         $response->assertRedirect(route('login'));
@@ -179,7 +217,7 @@ final class AttendanceUpdateTest extends TestCase
         );
 
         $response->assertRedirect();
-        $response->assertSessionHasErrors(['attending']);
+        $response->assertSessionHasErrors(['attendance_status']);
 
         $this->assertTrue($participant->refresh()->attending);
         $this->assertSame(0, AttendanceChange::query()->count());
@@ -195,6 +233,6 @@ final class AttendanceUpdateTest extends TestCase
             ->get(route('participants.show', $participant));
 
         $response->assertOk();
-        $response->assertSee('A ticket has already been issued while someone is not attending.');
+        $response->assertSee('A ticket has already been issued while someone is not confirmed as attending.');
     }
 }

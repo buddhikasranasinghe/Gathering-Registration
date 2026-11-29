@@ -15,8 +15,8 @@ final class TreasuryReportService
 
     /**
      * @return array{
-     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, settled: int, needsAttention: int},
-     *     batches: Collection<int, array{batchId: ?int, name: string, participants: int, expected: float, collected: float, remaining: float, refundable: float, settled: int, needsAttention: int}>,
+     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
+     *     batches: Collection<int, array{batchId: ?int, name: string, participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int}>,
      *     settled: Collection<int, array<string, mixed>>,
      *     attention: Collection<int, array<string, mixed>>
      * }
@@ -29,7 +29,7 @@ final class TreasuryReportService
     /**
      * @return array{
      *     batch: Batch,
-     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, settled: int, needsAttention: int},
+     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
      *     rows: Collection<int, array<string, mixed>>,
      *     settled: Collection<int, array<string, mixed>>,
      *     attention: Collection<int, array<string, mixed>>
@@ -55,13 +55,13 @@ final class TreasuryReportService
             ->with([
                 'batch:id,name',
                 'relatedParticipants' => fn ($query) => $query
-                    ->select('id', 'primary_participant_id', 'name', 'relation', 'attending', 'archived_at')
+                    ->select('id', 'primary_participant_id', 'name', 'relation', 'attendance_status', 'archived_at')
                     ->orderBy('name')
                     ->orderBy('id'),
                 'relatedParticipants.payments' => fn ($query) => $query->select('id', 'participant_id', 'amount'),
                 'payments' => fn ($query) => $query->select('id', 'participant_id', 'amount'),
                 'issuedTickets' => fn ($query) => $query
-                    ->select('id', 'participant_id', 'status', 'ticket_price', 'issued_at')
+                    ->select('id', 'participant_id', 'status', 'ticket_price', 'attendees', 'issued_at')
                     ->orderByDesc('issued_at')
                     ->orderByDesc('id'),
             ])
@@ -90,6 +90,7 @@ final class TreasuryReportService
             'collected' => round((float) $rows->sum('collected'), 2),
             'remaining' => round((float) $rows->sum('remaining'), 2),
             'refundable' => round((float) $rows->sum('refundable'), 2),
+            'refundDue' => $rows->filter(fn (array $row): bool => $row['refundDue'])->count(),
             'settled' => $settled->count(),
             'needsAttention' => $attention->count(),
         ];
@@ -147,6 +148,7 @@ final class TreasuryReportService
                     'collected' => round((float) $groupRows->sum('collected'), 2),
                     'remaining' => round((float) $groupRows->sum('remaining'), 2),
                     'refundable' => round((float) $groupRows->sum('refundable'), 2),
+                    'refundDue' => $groupRows->filter(fn (array $row): bool => $row['refundDue'])->count(),
                     'settled' => $settled,
                     'needsAttention' => $groupRows->filter(fn (array $row): bool => $this->needsAttention($row))->count(),
                 ];
@@ -167,7 +169,15 @@ final class TreasuryReportService
         $activeTicket = $participant->issuedTickets
             ->first(fn ($ticket): bool => $ticket->isActive());
 
-        $ticketPrice = $activeTicket?->ticket_price;
+        $hasConfirmedAttendee = $participant->isAttending()
+            || $activeRelations->contains(fn (Participant $relation): bool => $relation->isAttending());
+        $confirmedAttendeeCount = ($participant->isAttending() ? 1 : 0)
+            + $activeRelations->filter(fn (Participant $relation): bool => $relation->isAttending())->count();
+        $ticketAttendeeCount = is_array($activeTicket?->attendees) ? count($activeTicket->attendees) : 0;
+        $ticketAttendeesStillConfirmed = $hasConfirmedAttendee
+            && ($ticketAttendeeCount === 0 || $ticketAttendeeCount === $confirmedAttendeeCount);
+
+        $ticketPrice = $ticketAttendeesStillConfirmed ? $activeTicket?->ticket_price : null;
         $expected = $ticketPrice !== null
             ? round((float) $ticketPrice, 2)
             : round($this->prices->calculate($participant)['total'], 2);
@@ -190,6 +200,7 @@ final class TreasuryReportService
             'collected' => $collected,
             'remaining' => $remaining,
             'refundable' => $refundable,
+            'refundDue' => $refundable > 0.0,
             'status' => $this->status($activeTicket !== null, $expected, $collected, $remaining),
             'priceSource' => $ticketPrice !== null ? 'issued_ticket' : 'recalculated',
         ];

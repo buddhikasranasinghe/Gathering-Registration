@@ -25,7 +25,10 @@ use Throwable;
 
 final class FundTransferService
 {
-    public function __construct(private readonly FundTransferReceiptStorage $receipts) {}
+    public function __construct(
+        private readonly FundTransferReceiptStorage $receipts,
+        private readonly RefundReserveService $reserves,
+    ) {}
 
     /**
      * Users who may receive a batch handover: the Main Treasurer or any organiser.
@@ -118,7 +121,7 @@ final class FundTransferService
         return DB::transaction(function () use ($batch, $from, $to, $activity, $direction, $data): FundTransfer {
             Batch::query()->whereKey($batch->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($data['amount'] > $this->balanceInHand($batch)) {
+            if ($data['amount'] > $this->usableBalanceInHand($batch)) {
                 throw ValidationException::withMessages([
                     'amount' => 'This amount is more than the batch balance in hand.',
                 ]);
@@ -177,7 +180,7 @@ final class FundTransferService
         return DB::transaction(function () use ($from, $to, $direction, $batchId, $activityId, $data): FundTransfer {
             User::query()->whereKey($from->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($data['amount'] > $this->mainBalanceInHand()) {
+            if ($data['amount'] > $this->usableMainBalanceInHand()) {
                 throw ValidationException::withMessages([
                     'amount' => 'This amount is more than the Main Treasury balance in hand.',
                 ]);
@@ -239,7 +242,7 @@ final class FundTransferService
         return DB::transaction(function () use ($activity, $from, $to, $direction, $batchId, $isOrganiser, $data): FundTransfer {
             Activity::query()->whereKey($activity->getKey())->lockForUpdate()->firstOrFail();
 
-            $available = $this->availableForActivity($activity, $isOrganiser ? $from : null);
+            $available = $this->usableForActivity($activity, $isOrganiser ? $from : null);
 
             if ($data['amount'] > $available) {
                 throw ValidationException::withMessages([
@@ -283,7 +286,7 @@ final class FundTransferService
     }
 
     /**
-     * @return array{collected: float, handedOver: float, received: float, pending: float, incomingPending: float, inHand: float, history: Collection<int, FundTransfer>, sent: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>}
+     * @return array{collected: float, handedOver: float, received: float, pending: float, incomingPending: float, inHand: float, reserve: float, usableInHand: float, history: Collection<int, FundTransfer>, sent: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>}
      */
     public function forBatch(Batch $batch): array
     {
@@ -300,6 +303,8 @@ final class FundTransferService
         $collected = $this->collectedFor($batch);
         $handedOver = $this->sum($sent, FundTransferStatus::Confirmed);
         $received = $this->sum($incoming, FundTransferStatus::Confirmed);
+        $inHand = round($collected + $received - $handedOver, 2);
+        $reserve = $this->reserves->forBatch($batch);
 
         return [
             'collected' => $collected,
@@ -307,7 +312,9 @@ final class FundTransferService
             'received' => $received,
             'pending' => $this->sum($sent, FundTransferStatus::Pending),
             'incomingPending' => $this->sum($incoming, FundTransferStatus::Pending),
-            'inHand' => round($collected + $received - $handedOver, 2),
+            'inHand' => $inHand,
+            'reserve' => $reserve,
+            'usableInHand' => round(max(0.0, $inHand - $reserve), 2),
             'history' => $history,
             'sent' => $sent->values(),
             'incoming' => $incoming->values(),
@@ -318,7 +325,7 @@ final class FundTransferService
      * Add handover columns to the global batch breakdown and collect pending handovers.
      *
      * @param  SupportCollection<int, array<string, mixed>>  $batchRows
-     * @return array{batches: SupportCollection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float, withMain: float, withOrganisers: float, returned: float}, pending: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>, outgoing: Collection<int, FundTransfer>, history: Collection<int, FundTransfer>}
+     * @return array{batches: SupportCollection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float, reserve: float, usableInHand: float, withMain: float, usableWithMain: float, withOrganisers: float, usableWithOrganisers: float, returned: float}, pending: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>, outgoing: Collection<int, FundTransfer>, history: Collection<int, FundTransfer>}
      */
     public function overview(SupportCollection $batchRows): array
     {
@@ -331,6 +338,8 @@ final class FundTransferService
                 $batchTransfers = $batchId === null ? collect() : $transfers->where('batch_id', $batchId);
                 $handedOver = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchOutflows());
                 $received = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchInflows());
+                $inHand = round((float) $row['collected'] + $received - $handedOver, 2);
+                $reserve = $this->reserves->forBatchId($batchId);
 
                 return [
                     ...$row,
@@ -338,10 +347,17 @@ final class FundTransferService
                     'received' => $received,
                     'pendingHandover' => $this->sum($batchTransfers, FundTransferStatus::Pending, FundTransferDirection::batchOutflows()),
                     'incomingPending' => $this->sum($batchTransfers, FundTransferStatus::Pending, FundTransferDirection::batchInflows()),
-                    'inHand' => round((float) $row['collected'] + $received - $handedOver, 2),
+                    'inHand' => $inHand,
+                    'reserve' => $reserve,
+                    'usableInHand' => round(max(0.0, $inHand - $reserve), 2),
                 ];
             })
             ->values();
+
+        $withMain = $this->mainBalanceInHand($transfers);
+        $withOrganisers = $this->organiserCashHeld($transfers);
+        $mainReserve = $this->reserves->forMain();
+        $organiserReserve = $this->reserves->forOrganisers();
 
         return [
             'batches' => $batches,
@@ -349,8 +365,12 @@ final class FundTransferService
                 'handedOver' => round((float) $batches->sum('handedOver'), 2),
                 'pending' => round((float) $batches->sum('pendingHandover'), 2),
                 'inHand' => round((float) $batches->sum('inHand'), 2),
-                'withMain' => $this->mainBalanceInHand($transfers),
-                'withOrganisers' => $this->organiserCashHeld($transfers),
+                'reserve' => $this->reserves->total(),
+                'usableInHand' => round((float) $batches->sum('usableInHand'), 2),
+                'withMain' => $withMain,
+                'usableWithMain' => round(max(0.0, $withMain - $mainReserve), 2),
+                'withOrganisers' => $withOrganisers,
+                'usableWithOrganisers' => round(max(0.0, $withOrganisers - $organiserReserve), 2),
                 'returned' => $this->returnedTotal($transfers),
             ],
             'pending' => $this->pendingTransfers(),
@@ -361,17 +381,21 @@ final class FundTransferService
     }
 
     /**
-     * @return array{received: float, returned: float, spent: float, available: float, history: Collection<int, FundTransfer>}
+     * @return array{received: float, returned: float, spent: float, available: float, reserve: float, usable: float, history: Collection<int, FundTransfer>}
      */
     public function forActivity(Activity $activity, ?User $organiser = null): array
     {
         [$received, $returned, $spent] = $this->activityAmounts($activity, $organiser);
+        $available = round(max(0.0, $received - $returned - $spent), 2);
+        $reserve = $this->reserves->forActivity($activity, $organiser);
 
         return [
             'received' => $received,
             'returned' => $returned,
             'spent' => $spent,
-            'available' => round(max(0.0, $received - $returned - $spent), 2),
+            'available' => $available,
+            'reserve' => $reserve,
+            'usable' => round(max(0.0, $available - $reserve), 2),
             'history' => $this->transfersForActivity($activity->getKey(), $organiser),
         ];
     }
@@ -447,6 +471,11 @@ final class FundTransferService
             ->exists();
     }
 
+    public function usableBalanceInHand(Batch $batch): float
+    {
+        return round(max(0.0, $this->balanceInHand($batch) - $this->reserves->forBatch($batch)), 2);
+    }
+
     public function mainBalanceInHand(?Collection $transfers = null): float
     {
         $transfers ??= FundTransfer::query()
@@ -458,11 +487,21 @@ final class FundTransferService
         return round($incoming - $outgoing, 2);
     }
 
+    public function usableMainBalanceInHand(): float
+    {
+        return round(max(0.0, $this->mainBalanceInHand() - $this->reserves->forMain()), 2);
+    }
+
     public function availableForActivity(Activity $activity, ?User $organiser = null): float
     {
         [$received, $returned, $spent] = $this->activityAmounts($activity, $organiser);
 
         return round(max(0.0, $received - $returned - $spent), 2);
+    }
+
+    public function usableForActivity(Activity $activity, ?User $organiser = null): float
+    {
+        return round(max(0.0, $this->availableForActivity($activity, $organiser) - $this->reserves->forActivity($activity, $organiser)), 2);
     }
 
     public function returnedTotal(?Collection $transfers = null): float

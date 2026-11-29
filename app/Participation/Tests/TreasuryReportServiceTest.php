@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Participation\Tests;
 
 use App\Foundation\Tests\TestCase;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -143,6 +144,76 @@ final class TreasuryReportServiceTest extends TestCase
         $this->assertSame(1, $unassignedGroup['participants']);
         $this->assertSame(1000.0, $unassignedGroup['collected']);
         $this->assertSame(3000.0, $unassignedGroup['remaining']);
+    }
+
+    #[Test]
+    public function test_tentative_participants_keep_collected_money_but_drop_out_of_expected_and_outstanding(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create(['name' => '40']);
+        $attending = Participant::factory()->create(['batch_id' => $batch->id, 'name' => 'Attending Person']);
+        $tentative = Participant::factory()->create([
+            'batch_id' => $batch->id,
+            'name' => 'Tentative Person',
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+
+        Payment::factory()->for($attending)->create(['amount' => '4000.00']);
+        Payment::factory()->for($tentative)->create(['amount' => '4000.00']);
+
+        $report = app(TreasuryReportService::class)->overview();
+
+        $this->assertSame(4000.0, $report['totals']['expected']);
+        $this->assertSame(8000.0, $report['totals']['collected']);
+        $this->assertSame(0.0, $report['totals']['remaining']);
+        $this->assertSame(4000.0, $report['totals']['refundable']);
+
+        $rows = app(TreasuryReportService::class)->forBatch($batch)['rows'];
+        $tentativeRow = $rows->firstWhere('name', 'Tentative Person');
+
+        $this->assertSame(0.0, $tentativeRow['expected']);
+        $this->assertSame(4000.0, $tentativeRow['collected']);
+        $this->assertSame(0.0, $tentativeRow['remaining']);
+        $this->assertSame(4000.0, $tentativeRow['refundable']);
+        $this->assertTrue($tentativeRow['refundDue']);
+        $this->assertSame(1, $report['totals']['refundDue']);
+    }
+
+    #[Test]
+    public function test_recalculates_an_active_ticket_when_one_of_its_attendees_becomes_tentative(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create(['name' => '40']);
+        $primary = Participant::factory()->create(['batch_id' => $batch->id, 'name' => 'Primary Person']);
+        $spouse = Participant::factory()->relationTo($primary, ParticipantRelation::Spouse)->create([
+            'name' => 'Spouse Person',
+        ]);
+
+        Payment::factory()->for($primary)->create(['amount' => '4000.00']);
+        Payment::factory()->for($spouse)->create(['amount' => '4000.00']);
+
+        $ticket = IssuedTicket::factory()->for($primary)->create([
+            'ticket_price' => '8000.00',
+            'attendees' => [
+                ['name' => 'Primary Person', 'relation' => null],
+                ['name' => 'Spouse Person', 'relation' => 'Spouse'],
+            ],
+        ]);
+
+        $spouse->update(['attendance_status' => AttendanceStatus::Tentative]);
+
+        $report = app(TreasuryReportService::class)->overview();
+        $rows = app(TreasuryReportService::class)->forBatch($batch)['rows'];
+        $row = $rows->firstWhere('name', 'Primary Person');
+
+        $this->assertSame(4000.0, $report['totals']['expected']);
+        $this->assertSame(8000.0, $report['totals']['collected']);
+        $this->assertSame(4000.0, $report['totals']['refundable']);
+        $this->assertSame(4000.0, $row['expected']);
+        $this->assertSame('recalculated', $row['priceSource']);
+        $this->assertTrue($ticket->fresh()->isActive());
     }
 
     #[Test]

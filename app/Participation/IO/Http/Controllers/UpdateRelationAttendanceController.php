@@ -6,6 +6,7 @@ namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\IO\Http\Requests\UpdateRelationAttendanceRequest;
 use App\Participation\UseCases\Requests\UpdateRelationAttendanceRequest as UpdateRelationAttendance;
@@ -31,7 +32,7 @@ class UpdateRelationAttendanceController extends Controller
         $updateAttendance->handle(new UpdateRelationAttendance(
             relation: $relation,
             changedBy: $user,
-            attending: $request->boolean('attending'),
+            status: AttendanceStatus::from((string) $request->validated('attendance_status')),
         ));
 
         return back()->with('status', 'Attendance updated.');

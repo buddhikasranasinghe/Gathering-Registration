@@ -7,6 +7,7 @@ namespace App\Participation\Tests;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
@@ -48,6 +49,10 @@ final class ParticipantsPageTest extends TestCase
     {
         Participant::factory()->create(['name' => 'Attendee Alpha', 'attending' => true]);
         Participant::factory()->create(['name' => 'Absentee Beta', 'attending' => false]);
+        Participant::factory()->create([
+            'name' => 'Unsure Gamma',
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())
             ->get(route('participants.index', ['attendance' => 'attending']));
@@ -55,6 +60,27 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('Attendee Alpha');
         $response->assertDontSee('Absentee Beta');
+        $response->assertDontSee('Unsure Gamma');
+    }
+
+    #[Test]
+    public function when_the_tentative_filter_is_applied_then_only_unsure_participants_are_listed(): void
+    {
+        Participant::factory()->create(['name' => 'Attendee Alpha']);
+        Participant::factory()->create([
+            'name' => 'Unsure Gamma',
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+        Participant::factory()->create(['attending' => false, 'name' => 'Absentee Beta']);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index', ['attendance' => 'tentative']));
+
+        $response->assertOk();
+        $response->assertSee('Unsure Gamma');
+        $response->assertDontSee('Attendee Alpha');
+        $response->assertDontSee('Absentee Beta');
+        $response->assertSee('Tentative');
     }
 
     #[Test]
@@ -62,6 +88,10 @@ final class ParticipantsPageTest extends TestCase
     {
         Participant::factory()->create(['name' => 'Attendee Alpha', 'attending' => true]);
         Participant::factory()->create(['name' => 'Absentee Beta', 'attending' => false]);
+        Participant::factory()->create([
+            'name' => 'Unsure Gamma',
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())
             ->get(route('participants.index', ['attendance' => 'not_attending']));
@@ -69,6 +99,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee('Absentee Beta');
         $response->assertDontSee('Attendee Alpha');
+        $response->assertDontSee('Unsure Gamma');
         $response->assertSee('Not attending');
     }
 
@@ -344,7 +375,7 @@ final class ParticipantsPageTest extends TestCase
 
         $queries = collect(DB::getQueryLog())->pluck('query')->implode(' ');
 
-        $this->assertStringContainsString('attending = TRUE', $queries);
+        $this->assertStringContainsString("attendance_status = 'attending'", $queries);
         $this->assertStringNotContainsString('attending = 1', $queries);
     }
 
