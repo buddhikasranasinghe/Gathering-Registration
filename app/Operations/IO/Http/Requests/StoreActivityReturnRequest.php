@@ -62,7 +62,7 @@ class StoreActivityReturnRequest extends FormRequest
                     return;
                 }
 
-                if (! $recipient->isMainTreasurer() && ! ($recipient->isBatchScoped() && $recipient->batch_id !== null)) {
+                if (! $recipient->isMainTreasurer() && ! ($recipient->isBatchTreasurer() && $recipient->batch_id !== null)) {
                     $validator->errors()->add('to_user_id', 'Choose the Main Treasurer or a batch treasurer.');
                 }
             },

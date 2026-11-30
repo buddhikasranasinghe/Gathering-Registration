@@ -16,20 +16,62 @@ final class UserRoleManagementTest extends TestCase
 {
     #[DataProvider('roleTransitions')]
     #[Test]
-    public function when_a_super_admin_changes_a_user_role_then_the_new_role_is_saved_and_synced(
+    public function when_a_super_admin_changes_a_user_role_then_the_new_roles_are_saved_and_synced(
         UserRole $currentRole,
-        UserRole $newRole,
-        string $expectedRoleWithArticle,
+        array $newRoles,
+        string $expectedSummary,
     ): void {
         $superAdmin = User::factory()->superAdmin()->create();
         $user = User::factory()->for(Batch::factory())->create(['role' => $currentRole]);
 
         $response = $this->actingAs($superAdmin)->patch(
             route('users.role.update', $user),
-            ['role' => $newRole->value],
+            $this->payloadFor($newRoles),
         );
 
-        $this->assertRoleWasUpdated($response, $user, $newRole, $expectedRoleWithArticle);
+        $this->assertRolesWereUpdated($response, $user, $newRoles, $expectedSummary);
+    }
+
+    #[Test]
+    public function when_a_super_admin_gives_a_user_both_treasurer_roles_then_both_roles_are_kept(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $user = User::factory()->for(Batch::factory())->create();
+
+        $response = $this->actingAs($superAdmin)->patch(
+            route('users.role.update', $user),
+            $this->payloadFor([UserRole::MainTreasurer, UserRole::Admin]),
+        );
+
+        $this->assertRolesWereUpdated(
+            $response,
+            $user,
+            [UserRole::MainTreasurer, UserRole::Admin],
+            'Main Treasurer and Treasurer',
+        );
+        $this->assertTrue($user->isMainTreasurer());
+        $this->assertTrue($user->isBatchTreasurer());
+        $this->assertFalse($user->isBatchScoped());
+    }
+
+    #[Test]
+    public function when_a_super_admin_combines_super_admin_with_a_treasurer_role_then_the_change_is_rejected(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $user = User::factory()->for(Batch::factory())->create();
+
+        $response = $this->actingAs($superAdmin)->patch(
+            route('users.role.update', $user),
+            [
+                'permission' => UserRole::SuperAdmin->value,
+                'treasurer_roles' => [UserRole::MainTreasurer->value],
+            ],
+        );
+
+        $response->assertSessionHasErrors([
+            'treasurer_roles' => 'Super Admin cannot also be a treasurer.',
+        ]);
+        $this->assertSame(UserRole::User, $user->refresh()->role);
     }
 
     #[Test]
@@ -40,11 +82,11 @@ final class UserRoleManagementTest extends TestCase
 
         $response = $this->actingAs($superAdmin)->patch(
             route('users.role.update', $user),
-            ['role' => UserRole::Admin->value],
+            $this->payloadFor([UserRole::Admin]),
         );
 
         $response->assertSessionHasErrors([
-            'role' => 'A user without a batch cannot be promoted to Treasurer. Update the participant spreadsheet first.',
+            'permission' => 'A user without a batch cannot be promoted to Treasurer. Update the participant spreadsheet first.',
         ]);
         $this->assertSame(UserRole::User, $user->refresh()->role);
     }
@@ -57,24 +99,24 @@ final class UserRoleManagementTest extends TestCase
 
         $response = $this->actingAs($superAdmin)->patch(
             route('users.role.update', $user),
-            ['role' => UserRole::MainTreasurer->value],
+            $this->payloadFor([UserRole::MainTreasurer]),
         );
 
-        $this->assertRoleWasUpdated($response, $user, UserRole::MainTreasurer, 'a Main Treasurer');
+        $this->assertRolesWereUpdated($response, $user, [UserRole::MainTreasurer], 'Main Treasurer');
     }
 
     #[Test]
-    public function when_a_super_admin_promotes_a_user_without_a_batch_then_the_super_admin_role_is_saved(): void
+    public function when_a_super_admin_promotes_a_user_without_a_batch_to_super_admin_then_the_super_admin_role_is_saved(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();
         $user = User::factory()->create();
 
         $response = $this->actingAs($superAdmin)->patch(
             route('users.role.update', $user),
-            ['role' => UserRole::SuperAdmin->value],
+            $this->payloadFor([UserRole::SuperAdmin]),
         );
 
-        $this->assertRoleWasUpdated($response, $user, UserRole::SuperAdmin, 'a Super Admin');
+        $this->assertRolesWereUpdated($response, $user, [UserRole::SuperAdmin], 'Super Admin');
     }
 
     #[Test]
@@ -84,7 +126,7 @@ final class UserRoleManagementTest extends TestCase
 
         $response = $this->actingAs($superAdmin)->patch(
             route('users.role.update', $superAdmin),
-            ['role' => UserRole::User->value],
+            $this->payloadFor([UserRole::User]),
         );
 
         $this->assertOwnRoleWasNotChanged($response, $superAdmin);
@@ -103,7 +145,7 @@ final class UserRoleManagementTest extends TestCase
 
         $response = $this->actingAs($actor)->patch(
             route('users.role.update', $user),
-            ['role' => UserRole::Admin->value],
+            $this->payloadFor([UserRole::Admin]),
         );
 
         $this->assertRoleChangeWasForbidden($response, $user);
@@ -116,7 +158,7 @@ final class UserRoleManagementTest extends TestCase
 
         $response = $this->patch(
             route('users.role.update', $user),
-            ['role' => UserRole::Admin->value],
+            $this->payloadFor([UserRole::Admin]),
         );
 
         $response->assertRedirect(route('login'));
@@ -149,6 +191,25 @@ final class UserRoleManagementTest extends TestCase
             fn ($users): bool => $users->total() === 1
                 && $users->first()->name === 'Bob Admin',
         );
+    }
+
+    #[Test]
+    public function when_a_user_holds_two_roles_then_a_filter_for_either_role_finds_them(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $user = User::factory()->for(Batch::factory())->create(['name' => 'Dual Role']);
+        $user->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        foreach ([UserRole::MainTreasurer, UserRole::Admin] as $role) {
+            $response = $this->actingAs($superAdmin)->get(route('users.index', ['role' => $role->value]));
+
+            $response->assertOk();
+            $response->assertViewHas(
+                'users',
+                fn ($users): bool => $users->total() === 1
+                    && $users->first()->name === 'Dual Role',
+            );
+        }
     }
 
     #[Test]
@@ -236,21 +297,24 @@ final class UserRoleManagementTest extends TestCase
     }
 
     /**
-     * @return array<string, array{UserRole, UserRole, string}>
+     * @return array<string, array{UserRole, array<int, UserRole>, string}>
      */
     public static function roleTransitions(): array
     {
         return [
-            'promote a user' => [UserRole::User, UserRole::Admin, 'a Treasurer'],
-            'demote a treasurer' => [UserRole::Admin, UserRole::User, 'a User'],
-            'promote a user to main treasurer' => [UserRole::User, UserRole::MainTreasurer, 'a Main Treasurer'],
-            'promote a treasurer to main treasurer' => [UserRole::Admin, UserRole::MainTreasurer, 'a Main Treasurer'],
-            'demote a main treasurer to treasurer' => [UserRole::MainTreasurer, UserRole::Admin, 'a Treasurer'],
-            'promote a user to super admin' => [UserRole::User, UserRole::SuperAdmin, 'a Super Admin'],
-            'promote a treasurer to super admin' => [UserRole::Admin, UserRole::SuperAdmin, 'a Super Admin'],
-            'demote a super admin to a user' => [UserRole::SuperAdmin, UserRole::User, 'a User'],
-            'demote a super admin to a main treasurer' => [UserRole::SuperAdmin, UserRole::MainTreasurer, 'a Main Treasurer'],
-            'demote a super admin to a treasurer' => [UserRole::SuperAdmin, UserRole::Admin, 'a Treasurer'],
+            'promote a user' => [UserRole::User, [UserRole::Admin], 'Treasurer'],
+            'demote a treasurer' => [UserRole::Admin, [UserRole::User], 'User'],
+            'promote a user to main treasurer' => [UserRole::User, [UserRole::MainTreasurer], 'Main Treasurer'],
+            'promote a treasurer to main treasurer' => [UserRole::Admin, [UserRole::MainTreasurer], 'Main Treasurer'],
+            'demote a main treasurer to treasurer' => [UserRole::MainTreasurer, [UserRole::Admin], 'Treasurer'],
+            'promote a user to super admin' => [UserRole::User, [UserRole::SuperAdmin], 'Super Admin'],
+            'promote a treasurer to super admin' => [UserRole::Admin, [UserRole::SuperAdmin], 'Super Admin'],
+            'demote a super admin to a user' => [UserRole::SuperAdmin, [UserRole::User], 'User'],
+            'demote a super admin to a main treasurer' => [UserRole::SuperAdmin, [UserRole::MainTreasurer], 'Main Treasurer'],
+            'demote a super admin to a treasurer' => [UserRole::SuperAdmin, [UserRole::Admin], 'Treasurer'],
+            'give a user both treasurer roles' => [UserRole::User, [UserRole::MainTreasurer, UserRole::Admin], 'Main Treasurer and Treasurer'],
+            'keep both roles when moving to the main treasurer' => [UserRole::MainTreasurer, [UserRole::MainTreasurer, UserRole::Admin], 'Main Treasurer and Treasurer'],
+            'drop the batch treasurer role' => [UserRole::MainTreasurer, [UserRole::MainTreasurer], 'Main Treasurer'],
         ];
     }
 
@@ -266,22 +330,48 @@ final class UserRoleManagementTest extends TestCase
         ];
     }
 
-    private function assertRoleWasUpdated(TestResponse $response, User $user, UserRole $role, string $expectedRoleWithArticle): void
+    /**
+     * @param  array<int, UserRole>  $roles
+     * @return array<string, mixed>
+     */
+    private function payloadFor(array $roles): array
+    {
+        if (in_array(UserRole::SuperAdmin, $roles, true)) {
+            return ['permission' => UserRole::SuperAdmin->value];
+        }
+
+        return [
+            'permission' => UserRole::User->value,
+            'treasurer_roles' => array_values(array_map(
+                static fn (UserRole $role): string => $role->value,
+                array_filter($roles, static fn (UserRole $role): bool => $role !== UserRole::User),
+            )),
+        ];
+    }
+
+    /**
+     * @param  array<int, UserRole>  $roles
+     */
+    private function assertRolesWereUpdated(TestResponse $response, User $user, array $roles, string $expectedSummary): void
     {
         $response->assertRedirect();
-        $response->assertSessionHas('status', $user->name.' is now '.$expectedRoleWithArticle.'.');
+        $response->assertSessionHas('status', $user->name.' is now '.$expectedSummary.'.');
         $user->refresh();
 
-        $this->assertSame($role, $user->role);
-        $this->assertSame([$role->value], $user->roles()->pluck('name')->all());
+        $this->assertSame(UserRole::primaryFor($roles), $user->role);
+        $this->assertEqualsCanonicalizing(
+            array_map(static fn (UserRole $role): string => $role->value, $roles),
+            $user->roles()->pluck('name')->all(),
+        );
     }
 
     private function assertOwnRoleWasNotChanged(TestResponse $response, User $superAdmin): void
     {
-        $response->assertSessionHasErrors(['role' => 'You cannot change your own role.']);
+        $response->assertSessionHasErrors(['permission' => 'You cannot change your own role.']);
         $superAdmin->refresh();
 
         $this->assertSame(UserRole::SuperAdmin, $superAdmin->role);
+        $this->assertSame([UserRole::SuperAdmin->value], $superAdmin->roles()->pluck('name')->all());
     }
 
     private function assertRoleChangeWasForbidden(TestResponse $response, User $user): void
@@ -300,11 +390,14 @@ final class UserRoleManagementTest extends TestCase
         $response->assertSee('title="You cannot change your own role."', false);
         $response->assertSee('Treasurer — 40');
         $response->assertSeeInOrder([
-            'id="role-'.$user->id.'"',
+            'data-role-picker',
+            'name="permission"',
+            'value="'.UserRole::User->value.'"',
             'value="'.UserRole::SuperAdmin->value.'"',
+            'name="treasurer_roles[]"',
             'value="'.UserRole::MainTreasurer->value.'"',
             'value="'.UserRole::Admin->value.'"',
-            'value="'.UserRole::User->value.'"',
+            'Save roles',
         ], false);
     }
 

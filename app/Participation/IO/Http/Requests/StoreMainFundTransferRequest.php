@@ -62,7 +62,7 @@ class StoreMainFundTransferRequest extends FormRequest
                     return;
                 }
 
-                if ($recipient->isBatchScoped() && $recipient->batch_id !== null) {
+                if ($recipient->isBatchTreasurer() && $recipient->batch_id !== null) {
                     return;
                 }
 

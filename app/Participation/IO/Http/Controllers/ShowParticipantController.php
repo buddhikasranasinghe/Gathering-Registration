@@ -43,7 +43,7 @@ class ShowParticipantController extends Controller
         $priceBreakdown = $ticketPriceCalculator->calculate($participant);
         $assessment = $ticketEligibility->assess($participant);
         $linkedUser = $user->isSuperAdmin() && $participant->email !== null
-            ? User::query()->where('email', $participant->email)->with('batch:id,name')->first()
+            ? User::query()->where('email', $participant->email)->with(['batch:id,name', 'roles:id,name'])->first()
             : null;
 
         return view('participants.show', [

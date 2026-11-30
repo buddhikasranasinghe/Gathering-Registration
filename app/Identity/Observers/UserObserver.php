@@ -12,7 +12,7 @@ final class UserObserver
 {
     public function saved(User $user): void
     {
-        if (! $this->shouldSyncRole($user)) {
+        if (! $user->shouldSyncRolesFromPrimary() || ! $this->shouldSyncRole($user)) {
             return;
         }
 
@@ -25,8 +25,10 @@ final class UserObserver
     }
 
     /**
-     * Keep the Spatie role in sync with the canonical role column so that
-     * granular permissions can be attached to roles later.
+     * Keep the Spatie role in sync with the cached primary role.
+     *
+     * Multi-role updates call User::assignRoles(), which suppresses this sync
+     * and writes the full role set itself.
      */
     private function syncRole(User $user): void
     {

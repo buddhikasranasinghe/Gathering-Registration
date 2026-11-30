@@ -27,9 +27,7 @@
                 <option value="">Choose a recipient</option>
                 @foreach ($recipients as $recipient)
                     <option value="{{ $recipient->id }}" @selected((string) old('to_user_id') === (string) $recipient->id)>
-                        {{ $recipient->name }} &mdash; {{ $recipient->role->label() }}@if ($recipient->batch)
-                            ({{ $recipient->batch->name }})
-                        @endif
+                        {{ $recipient->name }} &mdash; {{ $recipient->displayRoleLabel() }}
                     </option>
                 @endforeach
             </select>

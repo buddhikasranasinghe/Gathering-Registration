@@ -336,7 +336,9 @@
                                 <p class="text-sm font-medium text-emerald-700 dark:text-emerald-300">User account exists</p>
                                 <p class="mt-1 break-all text-sm text-slate-600 dark:text-slate-400">{{ $linkedUser->email }}</p>
                                 <div class="mt-2 flex flex-wrap items-center gap-2">
-                                    <x-ui.role-badge :role="$linkedUser->role" />
+                                    @foreach ($linkedUser->roleSet() as $heldRole)
+                                        <x-ui.role-badge :role="$heldRole" size="sm" />
+                                    @endforeach
                                     <x-ui.badge tone="violet">{{ $linkedUser->batch?->name ?? 'No batch' }}</x-ui.badge>
                                 </div>
                             </div>

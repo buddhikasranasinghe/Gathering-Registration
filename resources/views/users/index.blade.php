@@ -6,7 +6,7 @@
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Access</p>
             <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Users</h1>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Manage treasurer access. You cannot change your own role.
+                Manage access and treasurer roles. You cannot change your own role.
             </p>
         </div>
     </div>
@@ -83,7 +83,13 @@
                             </td>
 
                             <td class="px-4 py-3 align-top">
-                                <x-ui.role-badge :role="$user->role" :label="$user->displayRoleLabel()" />
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @forelse ($user->roleSet() as $heldRole)
+                                        <x-ui.role-badge :role="$heldRole" :size="'sm'" />
+                                    @empty
+                                        <span class="text-slate-400 dark:text-slate-500">&mdash;</span>
+                                    @endforelse
+                                </div>
                             </td>
 
                             <td class="hidden px-4 py-3 align-top sm:table-cell">
@@ -111,22 +117,79 @@
                                         Protected
                                     </span>
                                 @else
-                                    <div class="inline-flex items-center justify-end gap-2">
-                                        <form method="POST" action="{{ route('users.role.update', $user) }}" class="inline-flex items-center gap-2">
+                                    <div class="inline-flex items-start justify-end gap-2">
+                                        <form method="POST" action="{{ route('users.role.update', $user) }}">
                                             @csrf
                                             @method('PATCH')
 
-                                            <label for="role-{{ $user->id }}" class="sr-only">Role for {{ $user->name }}</label>
-                                            <select
-                                                id="role-{{ $user->id }}"
-                                                name="role"
-                                                onchange="this.form.submit()"
-                                                class="field w-auto py-1.5 text-xs"
-                                            >
-                                                @foreach ($roles as $role)
-                                                    <option value="{{ $role->value }}" @selected($user->role === $role)>{{ $role->label() }}</option>
-                                                @endforeach
-                                            </select>
+                                            <details class="group relative" data-role-picker>
+                                                <summary class="btn btn-secondary btn-sm cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+                                                    Edit roles
+                                                </summary>
+
+                                                <div class="absolute right-0 z-20 mt-2 w-64 space-y-4 rounded-2xl border border-slate-300/60 bg-white/95 p-4 text-left shadow-xl shadow-slate-900/10 backdrop-blur-xl dark:border-white/10 dark:bg-[#19162b]/95">
+                                                    <fieldset>
+                                                        <legend class="label">Permission</legend>
+
+                                                        <div class="mt-2 space-y-1.5">
+                                                            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                                                <input
+                                                                    type="radio"
+                                                                    name="permission"
+                                                                    value="{{ \App\Identity\Entities\UserRole::User->value }}"
+                                                                    @checked(! $user->isSuperAdmin())
+                                                                >
+                                                                User
+                                                            </label>
+
+                                                            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                                                <input
+                                                                    type="radio"
+                                                                    name="permission"
+                                                                    value="{{ \App\Identity\Entities\UserRole::SuperAdmin->value }}"
+                                                                    @checked($user->isSuperAdmin())
+                                                                >
+                                                                Super Admin
+                                                            </label>
+                                                        </div>
+                                                    </fieldset>
+
+                                                    <fieldset>
+                                                        <legend class="label">Treasurer roles</legend>
+
+                                                        <div class="mt-2 space-y-1.5">
+                                                            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="treasurer_roles[]"
+                                                                    value="{{ \App\Identity\Entities\UserRole::MainTreasurer->value }}"
+                                                                    @checked($user->hasRoleValue(\App\Identity\Entities\UserRole::MainTreasurer))
+                                                                >
+                                                                Main Treasurer
+                                                            </label>
+
+                                                            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="treasurer_roles[]"
+                                                                    value="{{ \App\Identity\Entities\UserRole::Admin->value }}"
+                                                                    @checked($user->hasRoleValue(\App\Identity\Entities\UserRole::Admin))
+                                                                    @disabled($user->batch === null)
+                                                                >
+                                                                Treasurer{{ $user->batch ? ' — '.$user->batch->name : '' }}
+                                                            </label>
+                                                        </div>
+
+                                                        @if ($user->batch === null)
+                                                            <p class="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                                                                Treasurer needs a batch.
+                                                            </p>
+                                                        @endif
+                                                    </fieldset>
+
+                                                    <button type="submit" class="btn btn-primary btn-sm w-full">Save roles</button>
+                                                </div>
+                                            </details>
                                         </form>
 
                                         @if (! $impersonating && ! $user->isSuperAdmin())

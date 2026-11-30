@@ -12,6 +12,35 @@ enum UserRole: string
     case User = 'user';
 
     /**
+     * The order roles are shown and stored as the primary role.
+     */
+    public function order(): int
+    {
+        return match ($this) {
+            self::SuperAdmin => 0,
+            self::MainTreasurer => 1,
+            self::Admin => 2,
+            self::User => 3,
+        };
+    }
+
+    /**
+     * Pick the primary role when a user holds more than one.
+     *
+     * @param  array<int, self>  $roles
+     */
+    public static function primaryFor(array $roles): self
+    {
+        foreach ([self::SuperAdmin, self::MainTreasurer, self::Admin] as $role) {
+            if (in_array($role, $roles, true)) {
+                return $role;
+            }
+        }
+
+        return self::User;
+    }
+
+    /**
      * Human readable name used in the interface.
      */
     public function label(): string

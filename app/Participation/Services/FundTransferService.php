@@ -39,10 +39,10 @@ final class FundTransferService
     {
         return User::query()
             ->where(function (Builder $query): void {
-                $query->where('role', UserRole::MainTreasurer->value)
+                $query->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::MainTreasurer->value))
                     ->orWhereHas('organisedActivities');
             })
-            ->with('batch:id,name')
+            ->with(['batch:id,name', 'roles:id,name'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -57,10 +57,10 @@ final class FundTransferService
     {
         return User::query()
             ->where(function (Builder $query): void {
-                $query->where('role', UserRole::Admin->value)
+                $query->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::Admin->value))
                     ->orWhereHas('organisedActivities');
             })
-            ->with('batch:id,name')
+            ->with(['batch:id,name', 'roles:id,name'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -75,13 +75,13 @@ final class FundTransferService
     {
         return User::query()
             ->where(function (Builder $query): void {
-                $query->where('role', UserRole::MainTreasurer->value)
+                $query->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::MainTreasurer->value))
                     ->orWhere(function (Builder $admin): void {
-                        $admin->where('role', UserRole::Admin->value)
+                        $admin->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::Admin->value))
                             ->whereNotNull('batch_id');
                     });
             })
-            ->with('batch:id,name')
+            ->with(['batch:id,name', 'roles:id,name'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -154,7 +154,7 @@ final class FundTransferService
             ]);
         }
 
-        if ($to->isBatchScoped() && $to->batch_id !== null) {
+        if ($to->isBatchTreasurer() && $to->batch_id !== null) {
             $direction = FundTransferDirection::MainToBatch;
             $batchId = $to->batch_id;
             $activityId = null;
@@ -227,7 +227,7 @@ final class FundTransferService
         if ($to->isMainTreasurer()) {
             $direction = FundTransferDirection::OrganiserToMain;
             $batchId = null;
-        } elseif ($to->isBatchScoped() && $to->batch_id !== null) {
+        } elseif ($to->isBatchTreasurer() && $to->batch_id !== null) {
             $direction = FundTransferDirection::OrganiserToBatch;
             $batchId = $to->batch_id;
         } else {

@@ -45,7 +45,7 @@ class UserController extends Controller
      */
     private function users(array $filters): LengthAwarePaginator
     {
-        $query = User::query()->with('batch:id,name');
+        $query = User::query()->with(['batch:id,name', 'roles:id,name']);
 
         if ($filters['search'] !== '') {
             $searchTerm = '%'.$filters['search'].'%';
@@ -57,7 +57,7 @@ class UserController extends Controller
         }
 
         if ($filters['role'] !== null) {
-            $query->where('role', $filters['role']->value);
+            $query->whereHas('roles', fn ($roles) => $roles->where('name', $filters['role']->value));
         }
 
         if ($filters['batchId'] !== null) {

@@ -95,7 +95,7 @@ class ActivityController extends Controller
 
         $activity->load([
             'vendor',
-            'organisers',
+            'organisers.roles:id,name',
             'expenses.recordedBy',
             'expenses.updatedBy',
             'expenses.documents',
@@ -203,6 +203,7 @@ class ActivityController extends Controller
     private function assignableUsers(Activity $activity): Collection
     {
         return User::query()
+            ->with('roles:id,name')
             ->orderBy('name')
             ->get();
     }

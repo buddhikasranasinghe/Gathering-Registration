@@ -20,25 +20,48 @@ class UserRoleController extends Controller
         User $user,
         UpdateUserRoleUseCase $updateUserRole,
     ): RedirectResponse {
-        $role = UserRole::from($request->string('role')->toString());
+        $roles = $this->rolesFrom($request);
 
         try {
             $updateUserRole->handle(new UpdateUserRole(
                 requestedBy: $request->user(),
                 user: $user,
-                role: $role,
+                roles: $roles,
             ));
         } catch (UserRoleChangeNotAllowedException $exception) {
-            return back()->withErrors(['role' => $exception->getMessage()]);
+            return back()->withErrors(['permission' => $exception->getMessage()]);
         }
 
-        $roleWithArticle = match ($role) {
-            UserRole::SuperAdmin => 'a Super Admin',
-            UserRole::MainTreasurer => 'a Main Treasurer',
-            UserRole::Admin => 'a Treasurer',
-            UserRole::User => 'a User',
-        };
+        return back()->with('status', $user->name.' is now '.$this->roleSummary($roles).'.');
+    }
 
-        return back()->with('status', $user->name.' is now '.$roleWithArticle.'.');
+    /**
+     * @return array<int, UserRole>
+     */
+    private function rolesFrom(UpdateUserRoleRequest $request): array
+    {
+        if ($request->string('permission')->toString() === UserRole::SuperAdmin->value) {
+            return [UserRole::SuperAdmin];
+        }
+
+        $roles = array_map(
+            static fn (string $value): UserRole => UserRole::from($value),
+            $request->input('treasurer_roles', []),
+        );
+
+        return $roles === [] ? [UserRole::User] : $roles;
+    }
+
+    /**
+     * @param  array<int, UserRole>  $roles
+     */
+    private function roleSummary(array $roles): string
+    {
+        usort($roles, static fn (UserRole $left, UserRole $right): int => $left->order() <=> $right->order());
+
+        return implode(' and ', array_map(
+            static fn (UserRole $role): string => $role->label(),
+            $roles,
+        ));
     }
 }

@@ -6,6 +6,7 @@ namespace App\Participation\Tests;
 
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
+use App\Identity\Entities\UserRole;
 use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\FundTransfer;
@@ -45,6 +46,28 @@ final class MainTreasuryFundTransferTest extends TestCase
         $this->assertSame('2000.00', $transfer->amount);
         $this->assertSame(FundTransferMethod::Cash, $transfer->method);
         $this->assertSame(FundTransferStatus::Pending, $transfer->status);
+    }
+
+    #[Test]
+    public function test_main_treasurer_sends_money_to_a_user_who_also_holds_a_batch_treasury(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $this->seedMainFunds($mainTreasurer, 5000);
+        $batch = Batch::factory()->create();
+        $dualTreasurer = User::factory()->for($batch)->create(['name' => 'Dual Treasurer']);
+        $dualTreasurer->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        $response = $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($dualTreasurer->id, 1500),
+        );
+
+        $response->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->where('direction', FundTransferDirection::MainToBatch)->sole();
+
+        $this->assertSame($dualTreasurer->id, $transfer->to_user_id);
+        $this->assertSame($batch->id, $transfer->batch_id);
     }
 
     #[Test]

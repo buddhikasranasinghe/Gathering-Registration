@@ -243,7 +243,7 @@
                                         class="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 dark:border-white/20 dark:bg-white/10"
                                     >
                                     <span>{{ $user->name }}</span>
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $user->role->label() }}</span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $user->displayRoleLabel() }}</span>
                                 </label>
                             @endforeach
                         </div>

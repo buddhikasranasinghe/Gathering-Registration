@@ -32,6 +32,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use AuditsActivity, HasFactory, HasRoles, Notifiable;
 
+    private bool $skipRoleSync = false;
+
     /**
      * Get the attributes that should be cast.
      *
@@ -123,13 +125,73 @@ class User extends Authenticatable
     }
 
     /**
+     * Every role held by the account.
+     *
+     * Spatie stores the real role set. The role column is only a cached
+     * primary value, kept for compatibility with existing code.
+     *
+     * @return array<int, UserRole>
+     */
+    public function roleSet(): array
+    {
+        $this->loadMissing('roles');
+
+        $roles = $this->roles
+            ->pluck('name')
+            ->map(static fn (string $name): ?UserRole => UserRole::tryFrom($name))
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($roles === []) {
+            return $this->role instanceof UserRole ? [$this->role] : [];
+        }
+
+        usort($roles, static fn (UserRole $left, UserRole $right): int => $left->order() <=> $right->order());
+
+        return $roles;
+    }
+
+    public function hasRoleValue(UserRole $role): bool
+    {
+        return in_array($role, $this->roleSet(), true);
+    }
+
+    /**
+     * Replace the role set and keep the cached primary role in sync.
+     *
+     * @param  array<int, UserRole>  $roles
+     */
+    public function assignRoles(array $roles): void
+    {
+        $this->skipRoleSync = true;
+
+        try {
+            $this->syncRoles(array_map(
+                static fn (UserRole $role): string => $role->value,
+                $roles,
+            ));
+
+            $this->unsetRelation('roles');
+            $this->forceFill(['role' => UserRole::primaryFor($roles)])->save();
+        } finally {
+            $this->skipRoleSync = false;
+        }
+    }
+
+    public function shouldSyncRolesFromPrimary(): bool
+    {
+        return ! $this->skipRoleSync;
+    }
+
+    /**
      * Whether the account can manage gathering participants.
      */
     public function isAdministrator(): bool
     {
-        return $this->role === UserRole::SuperAdmin
-            || $this->role === UserRole::MainTreasurer
-            || $this->role === UserRole::Admin;
+        return $this->isSuperAdmin()
+            || $this->isMainTreasurer()
+            || $this->hasRoleValue(UserRole::Admin);
     }
 
     /**
@@ -137,7 +199,7 @@ class User extends Authenticatable
      */
     public function isSuperAdmin(): bool
     {
-        return $this->role === UserRole::SuperAdmin;
+        return $this->hasRoleValue(UserRole::SuperAdmin);
     }
 
     /**
@@ -145,15 +207,28 @@ class User extends Authenticatable
      */
     public function isMainTreasurer(): bool
     {
-        return $this->role === UserRole::MainTreasurer;
+        return $this->hasRoleValue(UserRole::MainTreasurer);
+    }
+
+    /**
+     * Whether the account holds a batch treasury.
+     */
+    public function isBatchTreasurer(): bool
+    {
+        return $this->hasRoleValue(UserRole::Admin) && $this->batch_id !== null;
     }
 
     /**
      * Whether the account is restricted to a single batch.
+     *
+     * A Main Treasurer or Super Admin is never restricted, even when they also
+     * hold a batch treasury.
      */
     public function isBatchScoped(): bool
     {
-        return $this->role === UserRole::Admin;
+        return $this->hasRoleValue(UserRole::Admin)
+            && ! $this->isMainTreasurer()
+            && ! $this->isSuperAdmin();
     }
 
     /**
@@ -161,10 +236,21 @@ class User extends Authenticatable
      */
     public function displayRoleLabel(): string
     {
-        if ($this->isBatchScoped() && $this->batch !== null) {
-            return $this->role->label().' — '.$this->batch->name;
+        $roles = $this->roleSet();
+
+        if ($roles === []) {
+            return UserRole::User->label();
         }
 
-        return $this->role->label();
+        $label = implode(' + ', array_map(
+            static fn (UserRole $role): string => $role->label(),
+            $roles,
+        ));
+
+        if ($this->isBatchTreasurer() && $this->batch !== null) {
+            $label .= ' — '.$this->batch->name;
+        }
+
+        return $label;
     }
 }
