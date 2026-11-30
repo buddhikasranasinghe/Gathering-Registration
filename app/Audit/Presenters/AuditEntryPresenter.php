@@ -397,7 +397,15 @@ final class AuditEntryPresenter
             }
         }
 
-        return array_slice($context, 0, 4, true);
+        $context = array_slice($context, 0, 4, true);
+
+        $impersonatedBy = $log->getProperty('impersonated_by_name');
+
+        if (is_string($impersonatedBy) && $impersonatedBy !== '') {
+            $context['Impersonated by'] = $impersonatedBy;
+        }
+
+        return $context;
     }
 
     /**

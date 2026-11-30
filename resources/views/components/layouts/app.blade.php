@@ -24,31 +24,36 @@
     </div>
 
     <div class="min-h-full lg:pl-[240px]">
-        {{-- Mobile top bar --}}
-        <header class="glass-bar sticky top-0 z-30 lg:hidden">
-            <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-                <a href="{{ route('home') }}" class="group flex min-w-0 items-center gap-2.5">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-700 to-purple-500 font-display text-sm font-bold text-white shadow-lg shadow-purple-600/25 transition group-hover:scale-105">
-                        R
-                    </span>
-                    <span class="min-w-0">
-                        <span class="block truncate font-display text-base font-semibold tracking-tight text-gradient">{{ config('app.name') }}</span>
-                        <span class="mt-0.5 block text-[0.6rem] font-medium uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Gathering</span>
-                    </span>
-                </a>
+        {{-- Sticky top area: mobile top bar and impersonation banner --}}
+        <div class="sticky top-0 z-30">
+            {{-- Mobile top bar --}}
+            <header class="glass-bar lg:hidden">
+                <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                    <a href="{{ route('home') }}" class="group flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-700 to-purple-500 font-display text-sm font-bold text-white shadow-lg shadow-purple-600/25 transition group-hover:scale-105">
+                            R
+                        </span>
+                        <span class="min-w-0">
+                            <span class="block truncate font-display text-base font-semibold tracking-tight text-gradient">{{ config('app.name') }}</span>
+                            <span class="mt-0.5 block text-[0.6rem] font-medium uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Gathering</span>
+                        </span>
+                    </a>
 
-                <button
-                    type="button"
-                    data-sidebar-toggle
-                    aria-controls="app-sidebar-drawer"
-                    aria-expanded="false"
-                    aria-label="Open navigation"
-                    class="btn-icon border border-slate-300/60 bg-white/60 text-slate-600 shadow-sm backdrop-blur hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-                >
-                    <x-ui.icon name="menu" class="h-5 w-5" />
-                </button>
-            </div>
-        </header>
+                    <button
+                        type="button"
+                        data-sidebar-toggle
+                        aria-controls="app-sidebar-drawer"
+                        aria-expanded="false"
+                        aria-label="Open navigation"
+                        class="btn-icon border border-slate-300/60 bg-white/60 text-slate-600 shadow-sm backdrop-blur hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                    >
+                        <x-ui.icon name="menu" class="h-5 w-5" />
+                    </button>
+                </div>
+            </header>
+
+            <x-ui.impersonation-banner />
+        </div>
 
         {{-- Persistent desktop sidebar --}}
         <aside class="app-sidebar hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-[240px] lg:flex-col">

@@ -68,6 +68,12 @@
             <path d="M6 6l12 12M18 6 6 18" />
             @break
 
+        @case('impersonate')
+            <path d="M13 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19" />
+            <circle cx="7.5" cy="6.5" r="3.5" />
+            <path d="M16.5 8 20 11.5m0 0-3.5 3.5M20 11.5h-8" />
+            @break
+
         @default
             <circle cx="12" cy="12" r="9" />
     @endswitch

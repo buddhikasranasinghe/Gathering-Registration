@@ -1,4 +1,6 @@
 <x-layouts.app title="Users">
+    @php($impersonating = app(\App\Identity\Services\ImpersonationManager::class)->isActive())
+
     <div class="mb-6">
         <div>
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Access</p>
@@ -63,7 +65,7 @@
                         <th scope="col" class="px-4 py-3">Role</th>
                         <th scope="col" class="hidden px-4 py-3 sm:table-cell">Batch</th>
                         <th scope="col" class="hidden px-4 py-3 md:table-cell">Joined</th>
-                        <th scope="col" class="px-4 py-3"><span class="sr-only">Role actions</span></th>
+                        <th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-300/30 dark:divide-white/5">
@@ -109,22 +111,38 @@
                                         Protected
                                     </span>
                                 @else
-                                    <form method="POST" action="{{ route('users.role.update', $user) }}" class="inline-flex items-center gap-2">
-                                        @csrf
-                                        @method('PATCH')
+                                    <div class="inline-flex items-center justify-end gap-2">
+                                        <form method="POST" action="{{ route('users.role.update', $user) }}" class="inline-flex items-center gap-2">
+                                            @csrf
+                                            @method('PATCH')
 
-                                        <label for="role-{{ $user->id }}" class="sr-only">Role for {{ $user->name }}</label>
-                                        <select
-                                            id="role-{{ $user->id }}"
-                                            name="role"
-                                            onchange="this.form.submit()"
-                                            class="field w-auto py-1.5 text-xs"
-                                        >
-                                            @foreach ($roles as $role)
-                                                <option value="{{ $role->value }}" @selected($user->role === $role)>{{ $role->label() }}</option>
-                                            @endforeach
-                                        </select>
-                                    </form>
+                                            <label for="role-{{ $user->id }}" class="sr-only">Role for {{ $user->name }}</label>
+                                            <select
+                                                id="role-{{ $user->id }}"
+                                                name="role"
+                                                onchange="this.form.submit()"
+                                                class="field w-auto py-1.5 text-xs"
+                                            >
+                                                @foreach ($roles as $role)
+                                                    <option value="{{ $role->value }}" @selected($user->role === $role)>{{ $role->label() }}</option>
+                                                @endforeach
+                                            </select>
+                                        </form>
+
+                                        @if (! $impersonating && ! $user->isSuperAdmin())
+                                            <form method="POST" action="{{ route('users.impersonate', $user) }}">
+                                                @csrf
+                                                <button
+                                                    type="submit"
+                                                    class="btn-icon-sm border border-slate-300/60 bg-white/60 text-slate-600 hover:bg-white hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-violet-200"
+                                                    title="Impersonate {{ $user->name }}"
+                                                    aria-label="Impersonate {{ $user->name }}"
+                                                >
+                                                    <x-ui.icon name="impersonate" />
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
                         </tr>

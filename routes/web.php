@@ -9,6 +9,7 @@ use App\Identity\IO\Http\Controllers\Auth\OtpVerificationController;
 use App\Identity\IO\Http\Controllers\Auth\RegistrationController;
 use App\Identity\IO\Http\Controllers\CreateUserFromParticipantController;
 use App\Identity\IO\Http\Controllers\HomeController;
+use App\Identity\IO\Http\Controllers\ImpersonationController;
 use App\Identity\IO\Http\Controllers\UserController;
 use App\Identity\IO\Http\Controllers\UserRoleController;
 use App\Operations\IO\Http\Controllers\ActivityController;
@@ -75,6 +76,8 @@ Route::get('/tickets/{ticket}/verify', VerifyTicketController::class)
 Route::middleware('auth')->group(function () {
     Route::get('/home', HomeController::class)->name('home');
     Route::post('/logout', LogoutController::class)->name('logout');
+    Route::post('/impersonation/stop', [ImpersonationController::class, 'destroy'])
+        ->name('impersonation.stop');
 });
 
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(function () {
@@ -140,6 +143,8 @@ Route::middleware(['auth', 'role:super_admin'])->group(function () {
     Route::resource('batches', BatchController::class)->except('show', 'destroy');
     Route::get('/users', UserController::class)->name('users.index');
     Route::patch('/users/{user}/role', [UserRoleController::class, 'update'])->name('users.role.update');
+    Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'store'])
+        ->name('users.impersonate');
     Route::post('/participants/import', [ParticipantImportController::class, 'store'])
         ->name('participants.import');
     Route::post('/participants/{participant}/account', CreateUserFromParticipantController::class)

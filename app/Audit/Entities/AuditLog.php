@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Audit\Entities;
 
 use App\Identity\Entities\User;
+use App\Identity\Services\ImpersonationManager;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
@@ -34,6 +35,13 @@ class AuditLog extends SpatieActivity
         static::creating(function (self $log): void {
             $properties = $log->properties?->all() ?? [];
             $properties['causer_name'] ??= auth()->user()?->name;
+
+            $impersonatorName = app(ImpersonationManager::class)->impersonatorName();
+
+            if ($impersonatorName !== null) {
+                $properties['impersonated_by_name'] ??= $impersonatorName;
+            }
+
             $properties['subject_name'] ??= self::resolveSubjectName($log->subject);
             $log->properties = $properties;
         });
