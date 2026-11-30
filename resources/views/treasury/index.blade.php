@@ -37,6 +37,25 @@
 
     @if ($section === 'overview')
         <section id="section-panel-overview" role="tabpanel" aria-labelledby="section-tab-overview" class="space-y-6">
+            <div class="glass relative overflow-hidden p-5">
+                <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                    Cash held by you
+                </p>
+
+                <p class="mt-2 font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
+                    {{ number_format($yourCash['total'], 2) }}
+                </p>
+
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    @if (count($yourCash['parts']) === 0)
+                        No treasury or organiser role
+                    @else
+                        {{ collect($yourCash['parts'])->map(fn (array $part): string => $part['label'].' '.number_format($part['amount'], 2))->implode(' + ') }}
+                        = {{ number_format($yourCash['total'], 2) }}
+                    @endif
+                </p>
+            </div>
+
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <x-ui.stat-card
                     label="Expected"
@@ -423,6 +442,18 @@
         <section id="section-panel-handovers" role="tabpanel" aria-labelledby="section-tab-handovers" class="space-y-6">
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <x-ui.stat-card
+                    label="Received by Main Treasurer"
+                    :value="number_format($handovers['totals']['receivedByMain'], 2)"
+                    tone="emerald"
+                    hint="Confirmed money received by the Main Treasury"
+                />
+                <x-ui.stat-card
+                    label="Sent from Main Treasurer"
+                    :value="number_format($handovers['totals']['sentFromMain'], 2)"
+                    tone="sky"
+                    hint="Confirmed money sent from the Main Treasury"
+                />
+                <x-ui.stat-card
                     label="Sent by batches"
                     :value="number_format($handovers['totals']['handedOver'], 2)"
                     tone="sky"
@@ -433,18 +464,6 @@
                     :value="number_format($handovers['totals']['returned'], 2)"
                     tone="violet"
                     hint="Confirmed leftover money returned"
-                />
-                <x-ui.stat-card
-                    label="With Main Treasurer"
-                    :value="number_format($handovers['totals']['usableWithMain'], 2)"
-                    tone="emerald"
-                    :hint="number_format($handovers['totals']['withMain'], 2).' held, '.number_format($handovers['totals']['usableWithMain'], 2).' usable'"
-                />
-                <x-ui.stat-card
-                    label="With organisers"
-                    :value="number_format($handovers['totals']['usableWithOrganisers'], 2)"
-                    tone="amber"
-                    :hint="number_format($handovers['totals']['withOrganisers'], 2).' held, '.number_format($handovers['totals']['usableWithOrganisers'], 2).' usable'"
                 />
                 <x-ui.stat-card
                     label="Pending confirmation"

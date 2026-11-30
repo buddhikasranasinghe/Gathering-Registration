@@ -65,6 +65,7 @@ class TreasuryOverviewController extends Controller
                 ->reject(fn (User $recipient): bool => $recipient->is($user))
                 ->values(),
             'activities' => $transfers->activities(),
+            'yourCash' => $transfers->cashHeldBy($user),
         ]);
     }
 }

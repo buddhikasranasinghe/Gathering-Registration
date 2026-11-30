@@ -300,13 +300,7 @@
         </section>
     @else
         <section id="section-panel-handovers" role="tabpanel" aria-labelledby="section-tab-handovers" class="space-y-6">
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                <x-ui.stat-card
-                    label="Collected"
-                    :value="number_format($handovers['collected'], 2)"
-                    tone="emerald"
-                    hint="Recorded batch payments"
-                />
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <x-ui.stat-card
                     label="Sent"
                     :value="number_format($handovers['handedOver'], 2)"
@@ -324,12 +318,6 @@
                     :value="number_format($handovers['pending'] + $handovers['incomingPending'], 2)"
                     tone="amber"
                     hint="Sent and incoming money waiting for confirmation"
-                />
-                <x-ui.stat-card
-                    label="Balance in hand"
-                    :value="number_format($handovers['usableInHand'], 2)"
-                    :tone="$handovers['usableInHand'] < 0 ? 'rose' : 'emerald'"
-                    :hint="number_format($handovers['inHand'], 2).' held, '.number_format($handovers['reserve'], 2).' reserved'"
                 />
             </div>
 

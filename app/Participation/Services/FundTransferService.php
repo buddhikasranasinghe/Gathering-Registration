@@ -358,6 +358,8 @@ final class FundTransferService
         $withOrganisers = $this->organiserCashHeld($transfers);
         $mainReserve = $this->reserves->forMain();
         $organiserReserve = $this->reserves->forOrganisers();
+        $receivedByMain = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainInflows());
+        $sentFromMain = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainOutflows());
 
         return [
             'batches' => $batches,
@@ -372,6 +374,8 @@ final class FundTransferService
                 'withOrganisers' => $withOrganisers,
                 'usableWithOrganisers' => round(max(0.0, $withOrganisers - $organiserReserve), 2),
                 'returned' => $this->returnedTotal($transfers),
+                'receivedByMain' => $receivedByMain,
+                'sentFromMain' => $sentFromMain,
             ],
             'pending' => $this->pendingTransfers(),
             'incoming' => $this->transfersFor(FundTransferDirection::mainInflows()),
@@ -490,6 +494,51 @@ final class FundTransferService
     public function usableMainBalanceInHand(): float
     {
         return round(max(0.0, $this->mainBalanceInHand() - $this->reserves->forMain()), 2);
+    }
+
+    /**
+     * Cash held by the given user, based on their roles. Display-only; the ledger
+     * is not changed. Reserves are already netted out of each usable figure.
+     *
+     * @return array{total: float, parts: array<int, array{label: string, amount: float}>}
+     */
+    public function cashHeldBy(User $user): array
+    {
+        $parts = [];
+
+        if ($user->isMainTreasurer()) {
+            $parts[] = [
+                'label' => 'Main Treasury',
+                'amount' => $this->usableMainBalanceInHand(),
+            ];
+        }
+
+        if ($user->isBatchTreasurer() && $user->batch !== null) {
+            $batchData = $this->forBatch($user->batch);
+
+            $parts[] = [
+                'label' => 'Batch '.$user->batch->name,
+                'amount' => $batchData['usableInHand'],
+            ];
+        }
+
+        if ($user->organisedActivities()->exists()) {
+            foreach ($user->organisedActivities as $activity) {
+                $activityData = $this->forActivity($activity, $user);
+
+                $parts[] = [
+                    'label' => $activity->name,
+                    'amount' => $activityData['usable'],
+                ];
+            }
+        }
+
+        $total = round(array_sum(array_column($parts, 'amount')), 2);
+
+        return [
+            'total' => $total,
+            'parts' => $parts,
+        ];
     }
 
     public function availableForActivity(Activity $activity, ?User $organiser = null): float

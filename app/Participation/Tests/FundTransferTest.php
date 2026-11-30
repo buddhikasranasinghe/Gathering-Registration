@@ -402,8 +402,8 @@ final class FundTransferTest extends TestCase
             ->get(route('treasury.index', ['section' => 'handovers', 'direction' => 'receive']));
 
         $response->assertOk();
+        $response->assertSeeText('Received by Main Treasurer');
         $response->assertSeeText('Sent by batches');
-        $response->assertSeeText('2,000.00 held, 1,000.00 usable');
         $response->assertSeeText('Pending handovers');
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['handedOver'] === 2000.0
             && $handovers['totals']['pending'] === 500.0
