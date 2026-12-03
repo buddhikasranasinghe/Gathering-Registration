@@ -43,17 +43,34 @@
                 </p>
 
                 <p class="mt-2 font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
-                    {{ number_format($yourCash['total'], 2) }}
+                    {{ number_format($yourCash['gross'] ?? $yourCash['total'], 2) }}
                 </p>
 
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    @if (count($yourCash['parts']) === 0)
-                        No treasury or organiser role
-                    @else
-                        {{ collect($yourCash['parts'])->map(fn (array $part): string => $part['label'].' '.number_format($part['amount'], 2))->implode(' + ') }}
-                        = {{ number_format($yourCash['total'], 2) }}
-                    @endif
-                </p>
+                @if (array_key_exists('gross', $yourCash))
+                    <dl class="mt-3 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt>Main Treasury</dt>
+                            <dd class="tabular-nums">{{ number_format($yourCash['gross'], 2) }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt>Reserved for refunds</dt>
+                            <dd class="tabular-nums">&minus;{{ number_format($yourCash['reserve'], 2) }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 font-semibold text-slate-700 dark:text-slate-200">
+                            <dt>Available to allocate</dt>
+                            <dd class="tabular-nums">{{ number_format($yourCash['available'], 2) }}</dd>
+                        </div>
+                    </dl>
+                @else
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        @if (count($yourCash['parts']) === 0)
+                            No treasury or organiser role
+                        @else
+                            {{ collect($yourCash['parts'])->map(fn (array $part): string => $part['label'].' '.number_format($part['amount'], 2))->implode(' + ') }}
+                            = {{ number_format($yourCash['total'], 2) }}
+                        @endif
+                    </p>
+                @endif
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -457,7 +474,7 @@
                     label="Sent by batches"
                     :value="number_format($handovers['totals']['handedOver'], 2)"
                     tone="sky"
-                    hint="Confirmed handovers to treasurers and organisers"
+                    hint="Pending and confirmed handovers to treasurers and organisers"
                 />
                 <x-ui.stat-card
                     label="Returned by organisers"
@@ -499,6 +516,7 @@
                         :available="$handovers['totals']['usableWithMain']"
                         id-prefix="main-send"
                         submit-label="Send money"
+                        :activity-first="true"
                         empty-message="Add a batch treasurer or assign an organiser before sending money."
                     />
                 </x-ui.glass-card>

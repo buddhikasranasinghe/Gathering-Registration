@@ -99,7 +99,7 @@
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Handed over</dt>
                             <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['handedOver'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Confirmed only</p>
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Pending and confirmed only</p>
                         </div>
                         <div class="glass-soft p-4">
                             <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Pending handover</dt>
@@ -305,13 +305,13 @@
                     label="Sent"
                     :value="number_format($handovers['handedOver'], 2)"
                     tone="sky"
-                    hint="Confirmed handovers only"
+                    hint="Pending and confirmed handovers"
                 />
                 <x-ui.stat-card
                     label="Received"
                     :value="number_format($handovers['received'], 2)"
                     tone="violet"
-                    hint="Confirmed money returned or advanced to this batch"
+                    hint="Pending and confirmed money returned or advanced to this batch"
                 />
                 <x-ui.stat-card
                     label="Pending confirmation"
