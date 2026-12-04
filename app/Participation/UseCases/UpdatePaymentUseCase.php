@@ -18,7 +18,7 @@ final class UpdatePaymentUseCase
     {
         $payment = $request->payment;
         $previousSlipPath = $payment->slip_path;
-        $newSlipPath = $request->slip !== null ? $this->slips->store($request->slip) : null;
+        $newSlipPath = $request->slipKey !== null ? $this->slips->storeFromKey($request->slipKey) : null;
         $removingSlip = $request->removeSlip && $newSlipPath === null;
         $slipPath = $newSlipPath ?? ($removingSlip ? null : $payment->slip_path);
 

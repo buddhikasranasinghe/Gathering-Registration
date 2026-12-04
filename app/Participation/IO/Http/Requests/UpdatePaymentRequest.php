@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Participation\IO\Http\Requests;
 
-use App\Participation\Entities\Payment;
+use App\Foundation\IO\Http\Rules\DirectUploadKey;
+use App\Foundation\Uploads\UploadPurpose;
 use App\Participation\Entities\PaymentMethod;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,7 +27,7 @@ class UpdatePaymentRequest extends FormRequest
             'amount' => ['required', 'numeric', 'min:0.01'],
             'method' => ['required', Rule::in(array_column(PaymentMethod::cases(), 'value'))],
             'paid_at' => ['required', 'date_format:Y-m-d'],
-            'slip' => ['nullable', 'file', 'mimes:'.Payment::SLIP_MIMES, 'max:5120'],
+            'slip_key' => ['nullable', 'string', new DirectUploadKey(UploadPurpose::PaymentSlip)],
             'remove_slip' => ['sometimes', 'boolean'],
         ];
     }

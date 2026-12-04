@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Operations\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Foundation\Uploads\PendingUpload;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityExpense;
@@ -34,7 +35,7 @@ class ActivityExpenseController extends Controller
             method: PaymentMethod::from($request->string('method')->toString()),
             note: $request->filled('note') ? $request->string('note')->toString() : null,
             recordedBy: $request->user(),
-            documents: $request->file('documents', []),
+            documents: $this->pendingDocuments($request->all()),
         ));
 
         return redirect()
@@ -82,5 +83,31 @@ class ActivityExpenseController extends Controller
         return redirect()
             ->route('operations.activities.show', $activity)
             ->with('status', 'The payment was deleted.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<int, PendingUpload>
+     */
+    private function pendingDocuments(array $input): array
+    {
+        $keys = is_array($input['document_keys'] ?? null) ? $input['document_keys'] : [];
+        $names = is_array($input['document_names'] ?? null) ? $input['document_names'] : [];
+        $documents = [];
+
+        foreach ($keys as $index => $key) {
+            if (! is_string($key) || $key === '') {
+                continue;
+            }
+
+            $name = $names[$index] ?? null;
+
+            $documents[] = new PendingUpload(
+                $key,
+                is_string($name) && $name !== '' ? $name : basename($key),
+            );
+        }
+
+        return $documents;
     }
 }

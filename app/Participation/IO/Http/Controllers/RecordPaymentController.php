@@ -30,7 +30,7 @@ class RecordPaymentController extends Controller
             amount: (float) $request->input('amount'),
             method: $request->string('method')->toString(),
             paidAt: $request->date('paid_at'),
-            slip: $request->file('slip'),
+            slipKey: $request->string('slip_key')->toString() ?: null,
         ));
 
         return back()->with('status', 'Payment recorded.');

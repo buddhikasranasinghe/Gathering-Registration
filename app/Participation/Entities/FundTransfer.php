@@ -41,8 +41,6 @@ class FundTransfer extends Model
 
     public const RECEIPT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif';
 
-    public const RECEIPT_MIMES = 'pdf,jpg,jpeg,png,heic,heif';
-
     protected static function booted(): void
     {
         static::updating(function (self $transfer): void {

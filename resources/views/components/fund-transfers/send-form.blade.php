@@ -7,6 +7,7 @@
     'recipientLabel' => 'Received by',
     'submitLabel' => 'Record handover',
     'emptyMessage' => 'There are no recipients available yet.',
+    'uploadUrl' => null,
 ])
 
 @php
@@ -18,7 +19,7 @@
 @if ($recipients->isEmpty())
     <p class="text-sm text-slate-600 dark:text-slate-400">{{ $emptyMessage }}</p>
 @else
-    <form method="POST" action="{{ $action }}" enctype="multipart/form-data" class="grid gap-4 sm:grid-cols-2">
+    <form method="POST" action="{{ $action }}" class="grid gap-4 sm:grid-cols-2">
         @csrf
 
         <div>
@@ -89,22 +90,17 @@
         </div>
 
         <div data-fund-transfer-receipt @if (! $showReceipt) hidden @endif>
-            <label for="{{ $idPrefix }}-receipt" class="label">Bank receipt <span class="font-normal text-slate-400">(optional)</span></label>
-            <input
+            <x-ui.file-upload
                 id="{{ $idPrefix }}-receipt"
-                name="receipt"
-                type="file"
-                accept="{{ \App\Participation\Entities\FundTransfer::RECEIPT_ACCEPT }}"
-                data-file-summary="{{ $idPrefix }}-receipt-file-summary"
-                data-max-bytes="5242880"
-                class="field mt-1.5"
-                @disabled(! $showReceipt)
-            >
-            <p id="{{ $idPrefix }}-receipt-file-summary" hidden class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400" role="status" aria-live="polite"></p>
-            <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Attach the bank transfer receipt if you have one. JPG, PNG, HEIC, HEIF, or PDF up to 5 MB.
-            </p>
-            @error('receipt')
+                name="receipt_key"
+                label="Bank receipt (optional)"
+                :accept="\App\Participation\Entities\FundTransfer::RECEIPT_ACCEPT"
+                :max-bytes="5 * 1024 * 1024"
+                :upload-url="$uploadUrl"
+                :disabled="! $showReceipt"
+                help="Attach the bank transfer receipt if you have one. JPG, PNG, HEIC, HEIF, or PDF up to 5 MB."
+            />
+            @error('receipt_key')
                 <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
             @enderror
         </div>

@@ -22,11 +22,23 @@ final class RecordActivityExpenseUseCase
     {
         $stored = [];
 
-        foreach ($request->documents as $file) {
-            $stored[] = [
-                'path' => $this->storage->store($file),
-                'original_name' => $file->getClientOriginalName(),
-            ];
+        try {
+            foreach ($request->documents as $index => $upload) {
+                $stored[] = [
+                    'path' => $this->storage->storeFromKey(
+                        $upload->key,
+                        $request->activity->getKey(),
+                        "document_keys.{$index}",
+                    ),
+                    'original_name' => $upload->name,
+                ];
+            }
+        } catch (Throwable $exception) {
+            foreach ($stored as $document) {
+                $this->storage->delete($document['path']);
+            }
+
+            throw $exception;
         }
 
         try {

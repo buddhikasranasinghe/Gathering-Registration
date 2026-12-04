@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Operations\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Foundation\Uploads\PendingUpload;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
 use App\Operations\IO\Http\Requests\StoreActivityDocumentRequest;
@@ -23,7 +24,10 @@ class ActivityDocumentController extends Controller
         $storeDocument->handle(new StoreDocument(
             activity: $activity,
             expenseId: $request->filled('expense_id') ? (int) $request->input('expense_id') : null,
-            file: $request->file('file'),
+            file: new PendingUpload(
+                $request->string('file_key')->toString(),
+                $request->string('file_name')->toString(),
+            ),
             uploadedBy: $request->user(),
         ));
 

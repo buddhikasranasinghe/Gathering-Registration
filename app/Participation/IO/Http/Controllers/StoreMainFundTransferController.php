@@ -10,7 +10,6 @@ use App\Participation\Entities\FundTransferMethod;
 use App\Participation\IO\Http\Requests\StoreMainFundTransferRequest;
 use App\Participation\Services\FundTransferService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 
 class StoreMainFundTransferController extends Controller
 {
@@ -21,16 +20,13 @@ class StoreMainFundTransferController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        /** @var UploadedFile|null $receipt */
-        $receipt = $request->file('receipt');
-
         $transfers->createFromMain($user, [
             'toUserId' => (int) $request->input('to_user_id'),
             'activityId' => $request->filled('activity_id') ? (int) $request->input('activity_id') : null,
             'amount' => (float) $request->input('amount'),
             'method' => FundTransferMethod::from($request->string('method')->toString()),
             'reference' => $request->filled('reference') ? $request->string('reference')->toString() : null,
-            'receipt' => $receipt,
+            'receiptKey' => $request->filled('receipt_key') ? $request->string('receipt_key')->toString() : null,
             'note' => $request->filled('note') ? $request->string('note')->toString() : null,
             'handedOverAt' => $request->date('handed_over_at'),
         ]);

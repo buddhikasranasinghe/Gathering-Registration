@@ -75,6 +75,7 @@
                 update-route-template="{{ route('operations.activities.expenses.update', [$activity, '__PAYMENT__']) }}"
                 delete-route-template="{{ route('operations.activities.expenses.destroy', [$activity, '__PAYMENT__']) }}"
                 document-store-route-template="{{ route('operations.activities.documents.store', $activity) }}"
+                document-upload-url="{{ route('operations.activities.documents.upload-url', $activity) }}"
                 slip-accept="{{ \App\Operations\Services\ActivityDocumentStorage::ACCEPT }}"
                 slip-help="JPG, PNG, HEIC, HEIF, or PDF up to 5 MB."
                 slip-change-label="Add documents"
@@ -99,7 +100,7 @@
             />
 
             <x-ui.glass-card title="Add a payment" subtitle="Log an advance, final payment or other expense." padding="p-5 sm:p-6">
-                <form method="POST" action="{{ route('operations.activities.expenses.store', $activity) }}" enctype="multipart/form-data" class="space-y-4">
+                <form method="POST" action="{{ route('operations.activities.expenses.store', $activity) }}" class="space-y-4">
                     @csrf
 
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -152,16 +153,25 @@
                         @enderror
                     </div>
 
-                    <div>
-                        <label for="documents" class="label">Invoice, receipt or slip <span class="font-normal text-slate-500">(optional, up to 10)</span></label>
-                        <input id="documents" name="documents[]" type="file" multiple accept="{{ \App\Operations\Services\ActivityDocumentStorage::ACCEPT }}" class="field mt-1.5">
-                        @error('documents')
-                            <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
-                        @enderror
-                        @error('documents.*')
-                            <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
-                        @enderror
-                    </div>
+                    <x-ui.file-upload
+                        id="documents"
+                        name="document_keys"
+                        name-field="document_names"
+                        label="Invoice, receipt or slip"
+                        accept="{{ \App\Operations\Services\ActivityDocumentStorage::ACCEPT }}"
+                        :multiple="true"
+                        :max-files="10"
+                        :max-bytes="5 * 1024 * 1024"
+                        :upload-url="route('operations.activities.documents.upload-url', $activity)"
+                        help="Optional, up to 10 files. JPG, PNG, HEIC, HEIF, or PDF up to 5 MB each."
+                    />
+
+                    @error('document_keys')
+                        <p class="text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                    @error('document_keys.*')
+                        <p class="text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
 
                     <x-ui.button type="submit">Record payment</x-ui.button>
                 </form>
@@ -203,6 +213,7 @@
                             :recipients="$returnRecipients"
                             :activities="null"
                             :available="$activityFunds['usable']"
+                            :upload-url="route('operations.activities.returns.upload-url', $activity)"
                             id-prefix="activity-return"
                             recipient-label="Return to"
                             submit-label="Return leftover money"
@@ -274,15 +285,24 @@
                     </ul>
                 @endif
 
-                <form method="POST" action="{{ route('operations.activities.documents.store', $activity) }}" enctype="multipart/form-data" class="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-white/10">
+                <form method="POST" action="{{ route('operations.activities.documents.store', $activity) }}" class="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-white/10">
                     @csrf
-                    <div>
-                        <label for="file" class="label text-xs">File</label>
-                        <input id="file" name="file" type="file" accept="{{ \App\Operations\Services\ActivityDocumentStorage::ACCEPT }}" class="field mt-1">
-                        @error('file')
-                            <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
-                        @enderror
-                    </div>
+
+                    <x-ui.file-upload
+                        id="file"
+                        name="file_key"
+                        name-field="file_name"
+                        label="File"
+                        accept="{{ \App\Operations\Services\ActivityDocumentStorage::ACCEPT }}"
+                        :max-bytes="5 * 1024 * 1024"
+                        :upload-url="route('operations.activities.documents.upload-url', $activity)"
+                        help="JPG, PNG, HEIC, HEIF, or PDF up to 5 MB."
+                    />
+
+                    @error('file_key')
+                        <p class="text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+
                     <x-ui.button type="submit" size="sm" variant="secondary">Upload document</x-ui.button>
                 </form>
             </x-ui.glass-card>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Tests;
 
+use App\Foundation\Tests\Concerns\StoresDirectUploads;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
@@ -14,7 +15,8 @@ use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantImportRun;
 use App\Participation\Entities\ParticipantRelation;
 use App\Participation\Services\ParticipantImportRow;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,6 +24,15 @@ use PHPUnit\Framework\Attributes\Test;
 
 final class ParticipantImportTest extends TestCase
 {
+    use StoresDirectUploads;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('local');
+    }
+
     #[Test]
     public function when_a_super_admin_uploads_a_csv_then_participants_are_imported_immediately(): void
     {
@@ -30,7 +41,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs($user)->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $this->assertCsvWasImported($response, $user, $batch);
@@ -44,7 +55,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs($user)->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $response->assertRedirect();
@@ -66,12 +77,15 @@ final class ParticipantImportTest extends TestCase
             ->followingRedirects()
             ->post(
                 route('participants.import'),
-                ['file' => UploadedFile::fake()->create('participants.txt', 1, 'text/plain')],
+                [
+                    'file_key' => 'participant-imports/incoming/'.Str::uuid().'.txt',
+                    'file_name' => 'participants.txt',
+                ],
             );
 
         $roster->assertOk();
         $roster->assertSee('data-slide-over-auto-open', false);
-        $roster->assertSee('The file', false);
+        $roster->assertSee('The spreadsheet', false);
     }
 
     #[DataProvider('tentativeAttendanceValues')]
@@ -124,7 +138,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $response->assertRedirect();
@@ -151,7 +165,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $response->assertRedirect();
@@ -165,10 +179,13 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => UploadedFile::fake()->createWithContent('participants.csv', implode("\n", [
-                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
-                ',Uncertain Partner,,EXCEL BATCH 37,0773370557,Maybe,,,,933040187V,Ruwani Perera,',
-            ]))],
+            [
+                'file_key' => $this->storeUploadedSpreadsheet(implode("\n", [
+                    'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
+                    ',Uncertain Partner,,EXCEL BATCH 37,0773370557,Maybe,,,,933040187V,Ruwani Perera,',
+                ])),
+                'file_name' => 'participants.csv',
+            ],
         );
 
         $response->assertRedirect();
@@ -187,10 +204,13 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => UploadedFile::fake()->createWithContent('participants.csv', implode("\n", [
-                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
-                ',Partner Without Flag,,EXCEL BATCH 37,0773370556,No,,,,933040187V,Ruwani Perera,',
-            ]))],
+            [
+                'file_key' => $this->storeUploadedSpreadsheet(implode("\n", [
+                    'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
+                    ',Partner Without Flag,,EXCEL BATCH 37,0773370556,No,,,,933040187V,Ruwani Perera,',
+                ])),
+                'file_name' => 'participants.csv',
+            ],
         );
 
         $response->assertRedirect();
@@ -207,7 +227,7 @@ final class ParticipantImportTest extends TestCase
     {
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->xlsxUpload()],
+            $this->xlsxUpload(),
         );
 
         $this->assertExcelWasImported($response);
@@ -221,7 +241,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $this->assertArchivedParticipantWasNotChanged($response, $participant);
@@ -235,7 +255,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $this->assertSelfRegisteredParticipantWasNotChanged($response);
@@ -254,7 +274,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $response->assertRedirect();
@@ -266,10 +286,13 @@ final class ParticipantImportTest extends TestCase
     {
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => UploadedFile::fake()->create('participants.txt', 1, 'text/plain')],
+            [
+                'file_key' => 'participant-imports/incoming/'.Str::uuid().'.txt',
+                'file_name' => 'participants.txt',
+            ],
         );
 
-        $response->assertSessionHasErrors('file');
+        $response->assertSessionHasErrors('file_key');
     }
 
     #[Test]
@@ -277,7 +300,7 @@ final class ParticipantImportTest extends TestCase
     {
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $this->assertUnknownBatchRowWasSkipped($response);
@@ -295,7 +318,7 @@ final class ParticipantImportTest extends TestCase
 
         $response = $this->actingAs($user)->post(
             route('participants.import'),
-            ['file' => $this->csvUpload()],
+            $this->csvUpload(),
         );
 
         $response->assertForbidden();
@@ -304,7 +327,7 @@ final class ParticipantImportTest extends TestCase
     #[Test]
     public function when_a_guest_uploads_a_file_then_it_redirects_to_login(): void
     {
-        $response = $this->post(route('participants.import'), ['file' => $this->csvUpload()]);
+        $response = $this->post(route('participants.import'), $this->csvUpload());
 
         $response->assertRedirect(route('login'));
     }
@@ -321,15 +344,80 @@ final class ParticipantImportTest extends TestCase
         ];
     }
 
-    private function csvUpload(): UploadedFile
+    #[Test]
+    public function when_a_super_admin_requests_a_spreadsheet_upload_url_then_it_is_returned(): void
     {
-        return UploadedFile::fake()->createWithContent('participants.csv', implode("\n", [
-            'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
-            ',Chathuranga Ranasingh,Cos,"  EXCEL BATCH 37  ",0773370555,Yes,,,,933040186V,R.M.T Sooryamali,',
-        ]));
+        $this->fakeUploadDisk();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->postJson(
+            route('participants.import.upload-url'),
+            ['filename' => 'participants.csv', 'size' => 1024],
+        );
+
+        $response->assertOk();
+        $response->assertJsonStructure(['key', 'url', 'headers']);
+        $this->assertStringStartsWith('participant-imports/incoming/', (string) $response->json('key'));
     }
 
-    private function xlsxUpload(): UploadedFile
+    #[Test]
+    public function when_a_non_super_admin_requests_a_spreadsheet_upload_url_then_it_is_forbidden(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson(
+                route('participants.import.upload-url'),
+                ['filename' => 'participants.csv', 'size' => 1024],
+            )
+            ->assertForbidden();
+    }
+
+    #[Test]
+    public function when_a_spreadsheet_is_larger_than_five_megabytes_then_the_upload_url_is_rejected(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->postJson(
+                route('participants.import.upload-url'),
+                ['filename' => 'participants.csv', 'size' => 5 * 1024 * 1024 + 1],
+            )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('size');
+    }
+
+    #[Test]
+    public function when_a_spreadsheet_has_an_unsupported_extension_then_the_upload_url_is_rejected(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->postJson(
+                route('participants.import.upload-url'),
+                ['filename' => 'participants.txt', 'size' => 1024],
+            )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('filename');
+    }
+
+    /**
+     * @return array{file_key: string, file_name: string}
+     */
+    private function csvUpload(): array
+    {
+        return [
+            'file_key' => $this->storeUploadedSpreadsheet(implode("\n", [
+                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
+                ',Chathuranga Ranasingh,Cos,"  EXCEL BATCH 37  ",0773370555,Yes,,,,933040186V,R.M.T Sooryamali,',
+            ])),
+            'file_name' => 'participants.csv',
+        ];
+    }
+
+    /**
+     * @return array{file_key: string, file_name: string}
+     */
+    private function xlsxUpload(): array
     {
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getActiveSheet()->fromArray([
@@ -340,7 +428,13 @@ final class ParticipantImportTest extends TestCase
         (new Xlsx($spreadsheet))->save($path);
         $spreadsheet->disconnectWorksheets();
 
-        return new UploadedFile($path, 'participants.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+        $contents = (string) file_get_contents($path);
+        @unlink($path);
+
+        return [
+            'file_key' => $this->storeUploadedSpreadsheet($contents, 'participants.xlsx'),
+            'file_name' => 'participants.xlsx',
+        ];
     }
 
     private function batchForImport(): Batch

@@ -36,7 +36,7 @@ class UpdatePaymentController extends Controller
             amount: (float) $request->input('amount'),
             method: $request->string('method')->toString(),
             paidAt: $request->date('paid_at'),
-            slip: $request->file('slip'),
+            slipKey: $request->string('slip_key')->toString() ?: null,
             removeSlip: $request->boolean('remove_slip'),
         ));
 
