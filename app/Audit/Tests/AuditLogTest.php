@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Audit\Tests;
 
 use App\Audit\Entities\AuditLog;
+use App\Foundation\Tests\Concerns\StoresDirectUploads;
 use App\Foundation\Tests\TestCase;
+use App\Foundation\Uploads\UploadPurpose;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
@@ -14,13 +16,14 @@ use App\Operations\Entities\ExpenseKind;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
 final class AuditLogTest extends TestCase
 {
+    use StoresDirectUploads;
+
     #[Test]
     public function recording_a_participant_payment_writes_an_audit_entry(): void
     {
@@ -117,7 +120,8 @@ final class AuditLogTest extends TestCase
         $activity->organisers()->attach($organiser);
 
         $this->actingAs($organiser)->post(route('operations.activities.documents.store', $activity), [
-            'file' => UploadedFile::fake()->create('invoice.pdf', 120, 'application/pdf'),
+            'file_key' => $this->storeUploadedFile(UploadPurpose::ActivityDocument, 'invoice.pdf', (string) $activity->id),
+            'file_name' => 'invoice.pdf',
         ])->assertRedirect();
 
         $document = ActivityDocument::query()->sole();

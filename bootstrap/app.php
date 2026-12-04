@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Foundation\IO\Console\Commands\PruneIncomingUploadsCommand;
 use App\Participation\IO\Console\Commands\RegenerateTicketPdfsCommand;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withCommands([
+        PruneIncomingUploadsCommand::class,
         RegenerateTicketPdfsCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {

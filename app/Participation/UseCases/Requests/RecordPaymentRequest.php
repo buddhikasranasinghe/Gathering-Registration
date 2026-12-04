@@ -6,7 +6,6 @@ namespace App\Participation\UseCases\Requests;
 
 use App\Identity\Entities\User;
 use App\Participation\Entities\Participant;
-use Illuminate\Http\UploadedFile;
 
 final readonly class RecordPaymentRequest
 {
@@ -16,6 +15,6 @@ final readonly class RecordPaymentRequest
         public float $amount,
         public string $method,
         public \DateTimeInterface $paidAt,
-        public ?UploadedFile $slip,
+        public ?string $slipKey,
     ) {}
 }

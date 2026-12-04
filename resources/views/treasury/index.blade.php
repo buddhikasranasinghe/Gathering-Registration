@@ -497,6 +497,7 @@
                         :recipients="$mainRecipients"
                         :activities="$activities"
                         :available="$handovers['totals']['usableWithMain']"
+                        :upload-url="route('treasury.receipts.upload-url')"
                         id-prefix="main-send"
                         submit-label="Send money"
                         empty-message="Add a batch treasurer or assign an organiser before sending money."

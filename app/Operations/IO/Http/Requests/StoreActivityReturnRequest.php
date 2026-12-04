@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Operations\IO\Http\Requests;
 
+use App\Foundation\IO\Http\Rules\DirectUploadKey;
+use App\Foundation\Uploads\UploadPurpose;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
-use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\FundTransferMethod;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -33,7 +34,7 @@ class StoreActivityReturnRequest extends FormRequest
             'amount' => ['required', 'numeric', 'min:0.01'],
             'method' => ['required', Rule::in(FundTransferMethod::values())],
             'reference' => ['nullable', 'string', 'max:255'],
-            'receipt' => ['nullable', 'file', 'mimes:'.FundTransfer::RECEIPT_MIMES, 'max:5120'],
+            'receipt_key' => ['nullable', 'string', new DirectUploadKey(UploadPurpose::FundTransferReceipt)],
             'note' => ['nullable', 'string', 'max:1000'],
             'handed_over_at' => ['required', 'date_format:Y-m-d'],
         ];

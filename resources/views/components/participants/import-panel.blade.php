@@ -24,7 +24,7 @@
                 </div>
             @endif
 
-            @error('file')
+            @error('file_key')
                 <p class="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm font-medium text-rose-800 dark:border-rose-400/20 dark:text-rose-200">
                     {{ $message }}
                 </p>
@@ -36,18 +36,19 @@
                 </p>
             @endif
 
-            <form method="POST" action="{{ route('participants.import') }}" enctype="multipart/form-data" class="space-y-3">
+            <form method="POST" action="{{ route('participants.import') }}" class="space-y-3">
                 @csrf
-                <label for="import-file" class="sr-only">Spreadsheet file</label>
-                <input
+
+                <x-ui.file-upload
                     id="import-file"
-                    name="file"
-                    type="file"
+                    name="file_key"
+                    name-field="file_name"
                     accept=".xlsx,.csv"
-                    required
-                    @if ($latestRun?->isActive()) disabled @endif
-                    class="field"
-                >
+                    :required="true"
+                    :max-bytes="5 * 1024 * 1024"
+                    :upload-url="route('participants.import.upload-url')"
+                    :disabled="$latestRun?->isActive()"
+                />
 
                 <x-ui.button type="submit" class="w-full" :disabled="$latestRun?->isActive()">
                     {{ $latestRun?->isActive() ? 'Import in progress…' : 'Import spreadsheet' }}

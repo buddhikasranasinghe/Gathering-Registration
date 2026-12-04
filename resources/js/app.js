@@ -1,4 +1,5 @@
 import './toasts.js';
+import { announcePendingUpload, initDirectUploads, isUploadPending, resetDirectUpload } from './direct-upload.js';
 
 const THEME_KEY = 'theme';
 
@@ -91,39 +92,6 @@ const resetSubmittingForm = (form) => {
     form.removeAttribute('aria-busy');
 };
 
-const updateFileSummary = (input) => {
-    const target = input.dataset.fileSummary ? document.getElementById(input.dataset.fileSummary) : null;
-
-    if (! target) {
-        return;
-    }
-
-    const file = input.files?.[0] ?? null;
-
-    if (! file) {
-        target.hidden = true;
-        target.textContent = '';
-        target.classList.remove('file-summary-error');
-        input.setCustomValidity('');
-        input.removeAttribute('aria-invalid');
-
-        return;
-    }
-
-    const maxBytes = Number(input.dataset.maxBytes) || 5 * 1024 * 1024;
-    const tooLarge = file.size > maxBytes;
-    const isHeic = /\.(heic|heif)$/i.test(file.name) || ['image/heic', 'image/heif'].includes(file.type);
-
-    input.setCustomValidity(tooLarge ? `The file must be ${formatFileSize(maxBytes)} or smaller.` : '');
-    input.setAttribute('aria-invalid', String(tooLarge));
-
-    target.hidden = false;
-    target.textContent = tooLarge
-        ? `${file.name} is ${formatFileSize(file.size)}. Maximum allowed size is ${formatFileSize(maxBytes)}.`
-        : `${file.name} · ${formatFileSize(file.size)}${isHeic ? ' · HEIC images are converted after upload.' : ''}`;
-    target.classList.toggle('file-summary-error', tooLarge);
-};
-
 applyTheme(storedTheme() ? storedTheme() === 'dark' : prefersDark());
 
 document.addEventListener('submit', (event) => {
@@ -135,6 +103,13 @@ document.addEventListener('submit', (event) => {
 
     if (form.dataset.submitting === 'true') {
         event.preventDefault();
+
+        return;
+    }
+
+    if (isUploadPending(form)) {
+        event.preventDefault();
+        announcePendingUpload(form);
 
         return;
     }
@@ -247,10 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    document.querySelectorAll('input[type="file"][data-file-summary]').forEach((input) => {
-        input.addEventListener('change', () => updateFileSummary(input));
-        updateFileSummary(input);
-    });
+    initDirectUploads();
 
     document.querySelectorAll('[data-fund-transfer-method]').forEach((select) => {
         const form = select.closest('form');
@@ -271,19 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            input.value = '';
-            input.setCustomValidity('');
-            input.removeAttribute('aria-invalid');
-
-            const summary = input.dataset.fileSummary
-                ? document.getElementById(input.dataset.fileSummary)
-                : null;
-
-            if (summary) {
-                summary.hidden = true;
-                summary.textContent = '';
-                summary.classList.remove('file-summary-error');
-            }
+            resetDirectUpload(input);
         };
 
         select.addEventListener('change', syncReceiptField);
@@ -389,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const openOriginalLink = paymentDialog.querySelector('[data-payment-open-original]');
         const slipActions = paymentDialog.querySelector('[data-payment-slip-actions]');
         const slipUpload = paymentDialog.querySelector('[data-payment-slip-upload]');
-        const slipInput = paymentDialog.querySelector('input[name="slip"]');
+        const slipInput = paymentDialog.querySelector('#edit-payment-slip');
         const slipSelected = paymentDialog.querySelector('[data-payment-slip-selected]');
         const slipPending = paymentDialog.querySelector('[data-payment-slip-pending-removal]');
         const slipKeep = paymentDialog.querySelector('[data-payment-slip-keep]');
@@ -398,7 +358,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const documentList = paymentDialog.querySelector('[data-payment-document-list]');
         const documentEmpty = paymentDialog.querySelector('[data-payment-document-empty]');
         const documentUpload = paymentDialog.querySelector('[data-payment-document-upload]');
-        const documentInput = paymentDialog.querySelector('input[name="file"]');
+        const documentInput = paymentDialog.querySelector('#edit-payment-documents');
         const documentSelected = paymentDialog.querySelector('[data-payment-document-selected]');
         const defaultEmptyTitle = slipEmptyTitle.textContent;
         const defaultEmptyHint = slipEmptyHint.textContent;
@@ -571,6 +531,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     input.removeAttribute('aria-invalid');
                 }
             });
+
+            resetDirectUpload(slipInput);
+            resetDirectUpload(documentInput);
 
             if (slipSelected) {
                 slipSelected.hidden = true;

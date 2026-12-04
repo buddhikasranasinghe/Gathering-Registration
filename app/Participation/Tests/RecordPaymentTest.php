@@ -10,13 +10,14 @@ use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
+use App\Participation\Tests\Concerns\StoresPaymentSlips;
 use App\Participation\UseCases\RecordPaymentUseCase;
 use App\Participation\UseCases\Requests\RecordPaymentRequest;
 use DateTimeImmutable;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Imagick;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,19 +26,7 @@ use Throwable;
 
 final class RecordPaymentTest extends TestCase
 {
-    /**
-     * @var array<int, string>
-     */
-    private array $temporaryFiles = [];
-
-    protected function tearDown(): void
-    {
-        foreach ($this->temporaryFiles as $file) {
-            @unlink($file);
-        }
-
-        parent::tearDown();
-    }
+    use StoresPaymentSlips;
 
     #[Test]
     public function it_stores_the_payment_amount_method_date_and_actor(): void
@@ -74,6 +63,7 @@ final class RecordPaymentTest extends TestCase
         Storage::fake('local');
 
         $participant = Participant::factory()->create();
+        $key = $this->storeUploadedSlip('slip.pdf');
 
         $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.payments.store', $participant),
@@ -81,7 +71,7 @@ final class RecordPaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create('slip.pdf', 100, 'application/pdf'),
+                'slip_key' => $key,
             ],
         )->assertRedirect();
 
@@ -89,6 +79,7 @@ final class RecordPaymentTest extends TestCase
 
         $this->assertStringStartsWith('payment-slips/', $payment->slip_path);
         Storage::disk()->assertExists($payment->slip_path);
+        Storage::disk()->assertMissing($key);
     }
 
     #[Test]
@@ -98,6 +89,7 @@ final class RecordPaymentTest extends TestCase
 
         $participant = Participant::factory()->create();
         $admin = User::factory()->superAdmin()->create();
+        $key = $this->storeUploadedSlip('slip.pdf');
 
         Payment::creating(static function (): void {
             throw new RuntimeException('Payment could not be saved.');
@@ -112,7 +104,7 @@ final class RecordPaymentTest extends TestCase
                 amount: 1500.0,
                 method: 'cash',
                 paidAt: new DateTimeImmutable('2026-11-20'),
-                slip: UploadedFile::fake()->create('slip.pdf', 100, 'application/pdf'),
+                slipKey: $key,
             ));
         } finally {
             $this->assertSame([], Storage::disk()->allFiles('payment-slips'));
@@ -121,11 +113,12 @@ final class RecordPaymentTest extends TestCase
 
     #[DataProvider('supportedSlipFormats')]
     #[Test]
-    public function it_accepts_supported_slip_formats(string $name, string $mimeType): void
+    public function it_accepts_supported_slip_formats(string $name): void
     {
         Storage::fake('local');
 
         $participant = Participant::factory()->create();
+        $key = $this->storeUploadedSlip($name);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.payments.store', $participant),
@@ -133,7 +126,7 @@ final class RecordPaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create($name, 100, $mimeType),
+                'slip_key' => $key,
             ],
         );
 
@@ -151,7 +144,12 @@ final class RecordPaymentTest extends TestCase
     {
         Storage::fake('local');
 
+        if (! $this->canConvertHeic(__DIR__.'/Fixtures/sample.heic')) {
+            $this->markTestSkipped('HEIC conversion requires Imagick with HEIC support or the ImageMagick CLI.');
+        }
+
         $participant = Participant::factory()->create();
+        $key = $this->storeUploadedSlip($name);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
             route('participants.payments.store', $participant),
@@ -159,7 +157,7 @@ final class RecordPaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => $this->heicUpload($name),
+                'slip_key' => $key,
             ],
         );
 
@@ -172,10 +170,35 @@ final class RecordPaymentTest extends TestCase
         $this->assertStringEndsWith('.jpg', $payment->slip_path);
         $this->assertSame('image/jpeg', Storage::disk()->mimeType($payment->slip_path));
         $this->assertSame(1, count(Storage::disk()->allFiles('payment-slips')));
+        Storage::disk()->assertMissing($key);
     }
 
     #[Test]
     public function it_rejects_an_unsupported_slip_format(): void
+    {
+        Storage::fake('local');
+
+        $participant = Participant::factory()->create();
+        $key = 'payment-slips/incoming/'.Str::uuid().'.gif';
+        Storage::disk()->put($key, 'GIF89a');
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.payments.store', $participant),
+            [
+                'amount' => '1500',
+                'method' => 'cash',
+                'paid_at' => '2026-11-20',
+                'slip_key' => $key,
+            ],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('slip_key');
+        $this->assertSame(0, Payment::query()->count());
+    }
+
+    #[Test]
+    public function it_rejects_a_slip_key_that_was_never_uploaded(): void
     {
         Storage::fake('local');
 
@@ -187,13 +210,109 @@ final class RecordPaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create('slip.gif', 100, 'image/gif'),
+                'slip_key' => 'payment-slips/incoming/'.Str::uuid().'.pdf',
             ],
         );
 
         $response->assertRedirect();
-        $response->assertSessionHasErrors('slip');
+        $response->assertSessionHasErrors('slip_key');
         $this->assertSame(0, Payment::query()->count());
+    }
+
+    #[Test]
+    public function it_rejects_a_slip_key_uploaded_for_another_purpose(): void
+    {
+        Storage::fake('local');
+
+        $participant = Participant::factory()->create();
+        $key = $this->storeUploadedSpreadsheet("Timestamp,Name\n", 'participants.csv');
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.payments.store', $participant),
+            [
+                'amount' => '1500',
+                'method' => 'cash',
+                'paid_at' => '2026-11-20',
+                'slip_key' => $key,
+            ],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('slip_key');
+        $this->assertSame(0, Payment::query()->count());
+    }
+
+    #[Test]
+    public function it_rejects_a_slip_key_outside_the_upload_directory(): void
+    {
+        Storage::fake('local');
+
+        $participant = Participant::factory()->create();
+        Storage::disk()->put('payment-slips/'.($path = Str::uuid().'.pdf'), $this->uploadContents('pdf'));
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.payments.store', $participant),
+            [
+                'amount' => '1500',
+                'method' => 'cash',
+                'paid_at' => '2026-11-20',
+                'slip_key' => 'payment-slips/'.$path,
+            ],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('slip_key');
+        $this->assertSame(0, Payment::query()->count());
+    }
+
+    #[Test]
+    public function it_rejects_a_slip_whose_contents_do_not_match_its_extension(): void
+    {
+        Storage::fake('local');
+
+        $participant = Participant::factory()->create();
+        $key = 'payment-slips/incoming/'.Str::uuid().'.pdf';
+        Storage::disk()->put($key, '<html><script>alert(1)</script></html>');
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.payments.store', $participant),
+            [
+                'amount' => '1500',
+                'method' => 'cash',
+                'paid_at' => '2026-11-20',
+                'slip_key' => $key,
+            ],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('slip_key');
+        $this->assertSame(0, Payment::query()->count());
+        Storage::disk()->assertMissing($key);
+    }
+
+    #[Test]
+    public function it_rejects_valid_contents_saved_under_the_wrong_extension(): void
+    {
+        Storage::fake('local');
+
+        $participant = Participant::factory()->create();
+        $key = 'payment-slips/incoming/'.Str::uuid().'.pdf';
+        Storage::disk()->put($key, $this->uploadContents('jpg'));
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.payments.store', $participant),
+            [
+                'amount' => '1500',
+                'method' => 'cash',
+                'paid_at' => '2026-11-20',
+                'slip_key' => $key,
+            ],
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('slip_key');
+        $this->assertSame(0, Payment::query()->count());
+        Storage::disk()->assertMissing($key);
     }
 
     #[Test]
@@ -326,15 +445,15 @@ final class RecordPaymentTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * @return array<string, array{string}>
      */
     public static function supportedSlipFormats(): array
     {
         return [
-            'pdf' => ['slip.pdf', 'application/pdf'],
-            'jpg' => ['slip.jpg', 'image/jpeg'],
-            'jpeg' => ['slip.jpeg', 'image/jpeg'],
-            'png' => ['slip.png', 'image/png'],
+            'pdf' => ['slip.pdf'],
+            'jpg' => ['slip.jpg'],
+            'jpeg' => ['slip.jpeg'],
+            'png' => ['slip.png'],
         ];
     }
 
@@ -347,21 +466,6 @@ final class RecordPaymentTest extends TestCase
             'heic' => ['slip.heic'],
             'heif' => ['slip.heif'],
         ];
-    }
-
-    private function heicUpload(string $name): UploadedFile
-    {
-        $fixture = __DIR__.'/Fixtures/sample.heic';
-
-        if (! $this->canConvertHeic($fixture)) {
-            $this->markTestSkipped('HEIC conversion requires Imagick with HEIC support or the ImageMagick CLI.');
-        }
-
-        $path = tempnam(sys_get_temp_dir(), 'heic-slip-');
-        copy($fixture, $path);
-        $this->temporaryFiles[] = $path;
-
-        return new UploadedFile($path, $name, 'image/heic', null, true);
     }
 
     private function canConvertHeic(string $source): bool

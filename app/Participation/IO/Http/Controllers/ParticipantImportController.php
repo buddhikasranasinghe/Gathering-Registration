@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Foundation\Uploads\PendingUpload;
 use App\Identity\Entities\User;
 use App\Participation\Exceptions\ParticipantImportAlreadyRunningException;
 use App\Participation\Exceptions\ParticipantImportException;
@@ -22,7 +23,10 @@ class ParticipantImportController extends Controller
         $user = $request->user();
 
         try {
-            $run = $import->handle($user, $request->file('file'));
+            $run = $import->handle($user, new PendingUpload(
+                $request->string('file_key')->toString(),
+                $request->string('file_name')->toString(),
+            ));
         } catch (ParticipantImportAlreadyRunningException|ParticipantImportException $exception) {
             return back()
                 ->withErrors(['file' => $exception->getMessage()])

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Participation\Services;
 
 use App\Participation\Exceptions\ParticipantImportException;
-use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
@@ -20,10 +19,10 @@ final class UploadedParticipantFileReader
      *
      * @throws ParticipantImportException
      */
-    public function rows(UploadedFile $file): array
+    public function rows(string $path, string $extension): array
     {
         try {
-            $spreadsheet = $this->reader($file)->load($file->getRealPath());
+            $spreadsheet = $this->reader($path, $extension)->load($path);
             $worksheet = $spreadsheet->getActiveSheet();
 
             if ($worksheet->getHighestRow() > self::MAX_ROWS) {
@@ -45,11 +44,11 @@ final class UploadedParticipantFileReader
         return array_values(array_slice($rows, 1));
     }
 
-    private function reader(UploadedFile $file): IReader
+    private function reader(string $path, string $extension): IReader
     {
-        if ($file->extension() === 'csv') {
+        if ($extension === 'csv') {
             $reader = new Csv;
-            $reader->setDelimiter($this->csvDelimiter($file));
+            $reader->setDelimiter($this->csvDelimiter($path));
 
             return $reader;
         }
@@ -57,9 +56,9 @@ final class UploadedParticipantFileReader
         return IOFactory::createReader('Xlsx');
     }
 
-    private function csvDelimiter(UploadedFile $file): string
+    private function csvDelimiter(string $path): string
     {
-        $firstLine = (string) fgets(fopen($file->getRealPath(), 'rb'));
+        $firstLine = (string) fgets(fopen($path, 'rb'));
         $delimiters = [',' => substr_count($firstLine, ','), ';' => substr_count($firstLine, ';'), "\t" => substr_count($firstLine, "\t")];
         arsort($delimiters);
 

@@ -10,12 +10,15 @@ use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
-use Illuminate\Http\UploadedFile;
+use App\Participation\Tests\Concerns\StoresPaymentSlips;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 
 final class UpdatePaymentTest extends TestCase
 {
+    use StoresPaymentSlips;
+
     #[Test]
     public function it_updates_every_editable_field_and_tracks_the_editor(): void
     {
@@ -90,6 +93,7 @@ final class UpdatePaymentTest extends TestCase
 
         $participant = Participant::factory()->create();
         $payment = Payment::factory()->for($participant)->create(['slip_path' => null]);
+        $key = $this->storeUploadedSlip('added-slip.pdf');
 
         $this->actingAs(User::factory()->superAdmin()->create())->patch(
             route('participants.payments.update', [$participant, $payment]),
@@ -97,7 +101,7 @@ final class UpdatePaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create('added-slip.pdf', 100, 'application/pdf'),
+                'slip_key' => $key,
             ],
         )->assertRedirect();
 
@@ -115,6 +119,7 @@ final class UpdatePaymentTest extends TestCase
         $participant = Participant::factory()->create();
         Storage::disk()->put('payment-slips/old.pdf', 'old slip');
         $payment = Payment::factory()->for($participant)->create(['slip_path' => 'payment-slips/old.pdf']);
+        $key = $this->storeUploadedSlip('new-slip.pdf');
 
         $this->actingAs(User::factory()->superAdmin()->create())->patch(
             route('participants.payments.update', [$participant, $payment]),
@@ -122,7 +127,7 @@ final class UpdatePaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create('new-slip.pdf', 100, 'application/pdf'),
+                'slip_key' => $key,
             ],
         )->assertRedirect();
 
@@ -189,6 +194,8 @@ final class UpdatePaymentTest extends TestCase
         $participant = Participant::factory()->create();
         Storage::disk()->put('payment-slips/existing.pdf', 'existing slip');
         $payment = Payment::factory()->for($participant)->create(['slip_path' => 'payment-slips/existing.pdf']);
+        $key = 'payment-slips/incoming/'.Str::uuid().'.gif';
+        Storage::disk()->put($key, 'GIF89a');
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())->patch(
             route('participants.payments.update', [$participant, $payment]),
@@ -196,12 +203,12 @@ final class UpdatePaymentTest extends TestCase
                 'amount' => '1500',
                 'method' => 'cash',
                 'paid_at' => '2026-11-20',
-                'slip' => UploadedFile::fake()->create('replacement.gif', 100, 'image/gif'),
+                'slip_key' => $key,
             ],
         );
 
         $response->assertRedirect();
-        $response->assertSessionHasErrors('slip');
+        $response->assertSessionHasErrors('slip_key');
 
         $this->assertSame('payment-slips/existing.pdf', $payment->refresh()->slip_path);
         Storage::disk()->assertExists('payment-slips/existing.pdf');

@@ -16,12 +16,16 @@ use App\Operations\IO\Http\Controllers\ActivityController;
 use App\Operations\IO\Http\Controllers\ActivityDocumentController;
 use App\Operations\IO\Http\Controllers\ActivityExpenseController;
 use App\Operations\IO\Http\Controllers\ActivityOrganiserController;
+use App\Operations\IO\Http\Controllers\CreateActivityDocumentUploadUrlController;
 use App\Operations\IO\Http\Controllers\DownloadActivityDocumentController;
 use App\Operations\IO\Http\Controllers\StoreActivityReturnController;
 use App\Operations\IO\Http\Controllers\ToggleActivityCompletionController;
 use App\Participation\IO\Http\Controllers\BatchController;
 use App\Participation\IO\Http\Controllers\CancelFundTransferController;
 use App\Participation\IO\Http\Controllers\ConfirmFundTransferController;
+use App\Participation\IO\Http\Controllers\CreateFundTransferReceiptUploadUrlController;
+use App\Participation\IO\Http\Controllers\CreateParticipantImportUploadUrlController;
+use App\Participation\IO\Http\Controllers\CreatePaymentSlipUploadUrlController;
 use App\Participation\IO\Http\Controllers\DeactivateTicketController;
 use App\Participation\IO\Http\Controllers\DeletePaymentController;
 use App\Participation\IO\Http\Controllers\DeleteRelationController;
@@ -88,6 +92,7 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(func
     Route::post('/participants/{participant}/relations/{relation}/attendance', UpdateRelationAttendanceController::class)->name('participants.relations.attendance.update');
     Route::delete('/participants/{participant}/relations/{relation}', DeleteRelationController::class)->name('participants.relations.destroy');
     Route::post('/participants/{participant}/payments', RecordPaymentController::class)->name('participants.payments.store');
+    Route::post('/payments/slips/upload-url', CreatePaymentSlipUploadUrlController::class)->name('payments.slips.upload-url');
     Route::patch('/participants/{participant}/payments/{payment}', UpdatePaymentController::class)->name('participants.payments.update');
     Route::delete('/participants/{participant}/payments/{payment}', DeletePaymentController::class)->name('participants.payments.destroy');
     Route::post('/participants/{participant}/tickets', IssueTicketController::class)->name('participants.tickets.store');
@@ -101,6 +106,8 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(func
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(function () {
     Route::get('/treasury', TreasuryOverviewController::class)->name('treasury.index');
     Route::get('/treasury/batches/{batch}', TreasuryBatchController::class)->name('treasury.batches.show');
+    Route::post('/treasury/receipts/upload-url', CreateFundTransferReceiptUploadUrlController::class)
+        ->name('treasury.receipts.upload-url');
 });
 
 Route::middleware('auth')->group(function () {
@@ -128,12 +135,16 @@ Route::middleware('auth')->prefix('operations')->name('operations.')->group(func
     Route::patch('/activities/{activity}/organisers', [ActivityOrganiserController::class, 'update'])->name('activities.organisers.update');
     Route::patch('/activities/{activity}/completion', ToggleActivityCompletionController::class)->name('activities.completion.toggle');
     Route::post('/activities/{activity}/returns', StoreActivityReturnController::class)->name('activities.returns.store');
+    Route::post('/activities/{activity}/returns/upload-url', CreateFundTransferReceiptUploadUrlController::class)
+        ->name('activities.returns.upload-url');
 
     Route::post('/activities/{activity}/expenses', [ActivityExpenseController::class, 'store'])->name('activities.expenses.store');
     Route::patch('/activities/{activity}/expenses/{expense}', [ActivityExpenseController::class, 'update'])->name('activities.expenses.update');
     Route::delete('/activities/{activity}/expenses/{expense}', [ActivityExpenseController::class, 'destroy'])->name('activities.expenses.destroy');
 
     Route::post('/activities/{activity}/documents', [ActivityDocumentController::class, 'store'])->name('activities.documents.store');
+    Route::post('/activities/{activity}/documents/upload-url', CreateActivityDocumentUploadUrlController::class)
+        ->name('activities.documents.upload-url');
     Route::delete('/activities/{activity}/documents/{document}', [ActivityDocumentController::class, 'destroy'])->name('activities.documents.destroy');
     Route::get('/activities/{activity}/documents/{document}/download', DownloadActivityDocumentController::class)->name('activities.documents.download');
 });
@@ -147,6 +158,8 @@ Route::middleware(['auth', 'role:super_admin'])->group(function () {
         ->name('users.impersonate');
     Route::post('/participants/import', [ParticipantImportController::class, 'store'])
         ->name('participants.import');
+    Route::post('/participants/import/upload-url', CreateParticipantImportUploadUrlController::class)
+        ->name('participants.import.upload-url');
     Route::post('/participants/{participant}/account', CreateUserFromParticipantController::class)
         ->name('participants.account.store');
 });
