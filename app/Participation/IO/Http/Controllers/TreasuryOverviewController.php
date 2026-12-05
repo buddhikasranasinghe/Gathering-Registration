@@ -61,9 +61,7 @@ class TreasuryOverviewController extends Controller
             'filters' => $viewFilters,
             'section' => $sections->main($request),
             'direction' => $sections->handoverDirection($request),
-            'mainRecipients' => $transfers->mainRecipients()
-                ->reject(fn (User $recipient): bool => $recipient->is($user))
-                ->values(),
+            'mainRecipients' => $transfers->mainRecipients()->values(),
             'activities' => $transfers->activities(),
             'yourCash' => $transfers->cashHeldBy($user),
         ]);

@@ -13,6 +13,7 @@ use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\FundTransferDirection;
 use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Entities\FundTransferStatus;
+use App\Participation\Services\FundTransferService;
 use PHPUnit\Framework\Attributes\Test;
 
 final class MainTreasuryFundTransferTest extends TestCase
@@ -139,6 +140,98 @@ final class MainTreasuryFundTransferTest extends TestCase
 
         $response->assertSessionHasErrors(['amount' => 'This amount is more than the Main Treasury balance in hand.']);
         $this->assertSame(0, FundTransfer::query()->whereIn('direction', FundTransferDirection::mainOutflows())->count());
+    }
+
+    #[Test]
+    public function test_pending_outgoing_money_reduces_the_amount_that_can_be_sent(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $this->seedMainFunds($mainTreasurer, 5000);
+
+        $firstBatch = Batch::factory()->create();
+        $firstTreasurer = User::factory()->admin()->create(['batch_id' => $firstBatch->id]);
+
+        $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($firstTreasurer->id, 4000),
+        )->assertSessionHasNoErrors();
+
+        $secondBatch = Batch::factory()->create();
+        $secondTreasurer = User::factory()->admin()->create(['batch_id' => $secondBatch->id]);
+
+        $response = $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($secondTreasurer->id, 2000),
+        );
+
+        $response->assertSessionHasErrors(['amount' => 'This amount is more than the Main Treasury balance in hand.']);
+        $this->assertSame(1, FundTransfer::query()->whereIn('direction', FundTransferDirection::mainOutflows())->count());
+    }
+
+    #[Test]
+    public function test_main_treasurer_can_fund_an_activity_they_organise(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $this->seedMainFunds($mainTreasurer, 10000);
+
+        $activity = Activity::factory()->create(['budget_amount' => 5000]);
+        $activity->organisers()->attach($mainTreasurer);
+
+        $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($mainTreasurer->id, 5000, ['activity_id' => $activity->id]),
+        )->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->where('direction', FundTransferDirection::MainToOrganiser)->sole();
+
+        $this->assertSame($mainTreasurer->id, $transfer->to_user_id);
+        $this->assertSame($activity->id, $transfer->activity_id);
+        $this->assertNull($transfer->batch_id);
+
+        $this->assertSame(5000.0, app(FundTransferService::class)->mainBalanceInHand());
+        $this->assertSame(5000.0, app(FundTransferService::class)->forActivity($activity, $mainTreasurer)['available']);
+    }
+
+    #[Test]
+    public function test_main_treasurer_cannot_send_to_themselves_for_an_activity_they_do_not_organise(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $this->seedMainFunds($mainTreasurer, 10000);
+
+        $activity = Activity::factory()->create(['budget_amount' => 5000]);
+
+        $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($mainTreasurer->id, 1000, ['activity_id' => $activity->id]),
+        )->assertSessionHasErrors(['to_user_id' => 'Choose an activity you organise to send money to yourself.']);
+
+        $this->assertSame(0, FundTransfer::query()->whereIn('direction', FundTransferDirection::mainOutflows())->count());
+    }
+
+    #[Test]
+    public function test_activity_money_goes_to_the_activity_even_when_the_organiser_also_holds_a_batch(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $this->seedMainFunds($mainTreasurer, 5000);
+
+        $batch = Batch::factory()->create();
+        $dualUser = User::factory()->admin()->create([
+            'batch_id' => $batch->id,
+            'name' => 'Dual Organiser',
+        ]);
+
+        $activity = Activity::factory()->create(['budget_amount' => 2500]);
+        $activity->organisers()->attach($dualUser);
+
+        $this->actingAs($mainTreasurer)->post(
+            route('fund-transfers.main.store'),
+            $this->payload($dualUser->id, 2500, ['activity_id' => $activity->id]),
+        )->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->where('direction', FundTransferDirection::MainToOrganiser)->sole();
+
+        $this->assertSame($activity->id, $transfer->activity_id);
+        $this->assertNull($transfer->batch_id);
     }
 
     #[Test]

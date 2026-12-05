@@ -7,6 +7,7 @@
     'recipientLabel' => 'Received by',
     'submitLabel' => 'Record handover',
     'emptyMessage' => 'There are no recipients available yet.',
+    'activityFirst' => false,
 ])
 
 @php
@@ -21,22 +22,51 @@
     <form method="POST" action="{{ $action }}" enctype="multipart/form-data" class="grid gap-4 sm:grid-cols-2">
         @csrf
 
+        @if ($activityFirst && $activities !== null)
+            <div class="sm:col-span-2">
+                <label for="{{ $idPrefix }}-activity" class="label">Activity</label>
+                <select id="{{ $idPrefix }}-activity" name="activity_id" class="field mt-1.5" data-fund-transfer-activity>
+                    <option value="">Not activity money</option>
+                    @foreach ($activities as $activity)
+                        <option value="{{ $activity->id }}" @selected((string) old('activity_id') === (string) $activity->id)>
+                            {{ $activity->name }}
+                        </option>
+                    @endforeach
+                </select>
+                <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    Choose an activity to pay its organisers, or leave it empty for a batch handover.
+                </p>
+                @error('activity_id')
+                    <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+            </div>
+        @endif
+
         <div>
             <label for="{{ $idPrefix }}-recipient" class="label">{{ $recipientLabel }}</label>
-            <select id="{{ $idPrefix }}-recipient" name="to_user_id" class="field mt-1.5" required>
+            <select id="{{ $idPrefix }}-recipient" name="to_user_id" class="field mt-1.5" data-fund-transfer-recipient required>
                 <option value="">Choose a recipient</option>
                 @foreach ($recipients as $recipient)
-                    <option value="{{ $recipient->id }}" @selected((string) old('to_user_id') === (string) $recipient->id)>
+                    <option
+                        value="{{ $recipient->id }}"
+                        data-activity-ids="{{ $recipient->organisedActivities->pluck('id')->implode(',') }}"
+                        @selected((string) old('to_user_id') === (string) $recipient->id)
+                    >
                         {{ $recipient->name }} &mdash; {{ $recipient->displayRoleLabel() }}
                     </option>
                 @endforeach
             </select>
+            @if ($activityFirst)
+                <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    The list shows the organisers of the chosen activity, or batch treasurers when no activity is chosen.
+                </p>
+            @endif
             @error('to_user_id')
                 <p class="mt-1.5 text-xs text-rose-600 dark:text-rose-300">{{ $message }}</p>
             @enderror
         </div>
 
-        @if ($activities !== null)
+        @if ($activities !== null && ! $activityFirst)
             <div>
                 <label for="{{ $idPrefix }}-activity" class="label">Activity <span class="font-normal text-slate-400">(required for organisers)</span></label>
                 <select id="{{ $idPrefix }}-activity" name="activity_id" class="field mt-1.5">

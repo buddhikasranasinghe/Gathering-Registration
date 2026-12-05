@@ -290,6 +290,45 @@ document.addEventListener('DOMContentLoaded', () => {
         syncReceiptField();
     });
 
+    document.querySelectorAll('[data-fund-transfer-activity]').forEach((select) => {
+        const form = select.closest('form');
+        const recipient = form?.querySelector('[data-fund-transfer-recipient]');
+
+        if (! recipient) {
+            return;
+        }
+
+        const options = Array.from(recipient.options);
+
+        const syncRecipients = () => {
+            const activityId = select.value;
+
+            options.forEach((option) => {
+                if (option.value === '') {
+                    return;
+                }
+
+                const activityIds = (option.dataset.activityIds ?? '')
+                    .split(',')
+                    .filter((id) => id !== '');
+
+                const matches = activityId === ''
+                    ? activityIds.length === 0
+                    : activityIds.includes(activityId);
+
+                option.hidden = ! matches;
+                option.disabled = ! matches;
+            });
+
+            if (recipient.selectedOptions[0]?.disabled) {
+                recipient.value = '';
+            }
+        };
+
+        select.addEventListener('change', syncRecipients);
+        syncRecipients();
+    });
+
     document.querySelectorAll('[data-tabs]').forEach((group) => {
         const tabs = Array.from(group.querySelectorAll('[data-tab]'));
         const panels = Array.from(group.querySelectorAll('[data-panel]'));

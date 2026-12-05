@@ -372,9 +372,9 @@ final class FundTransferTest extends TestCase
         $response->assertSeeText('Nimal Perera');
         $response->assertSeeText('Handover history');
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['collected'] === 5000.0
-            && $handovers['handedOver'] === 2000.0
+            && $handovers['handedOver'] === 2500.0
             && $handovers['pending'] === 500.0
-            && $handovers['inHand'] === 3000.0
+            && $handovers['inHand'] === 2500.0
             && $handovers['history']->count() === 2);
     }
 
@@ -405,12 +405,12 @@ final class FundTransferTest extends TestCase
         $response->assertSeeText('Received by Main Treasurer');
         $response->assertSeeText('Sent by batches');
         $response->assertSeeText('Pending handovers');
-        $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['handedOver'] === 2000.0
+        $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['handedOver'] === 2500.0
             && $handovers['totals']['pending'] === 500.0
-            && $handovers['totals']['inHand'] === 3000.0
+            && $handovers['totals']['inHand'] === 2500.0
             && $handovers['pending']->contains($pending));
-        $response->assertViewHas('batches', fn ($batches): bool => $batches->firstWhere('name', 'Forty')['handedOver'] === 2000.0
-            && $batches->firstWhere('name', 'Forty')['inHand'] === 3000.0);
+        $response->assertViewHas('batches', fn ($batches): bool => $batches->firstWhere('name', 'Forty')['handedOver'] === 2500.0
+            && $batches->firstWhere('name', 'Forty')['inHand'] === 2500.0);
     }
 
     #[Test]

@@ -42,7 +42,7 @@ final class FundTransferService
                 $query->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::MainTreasurer->value))
                     ->orWhereHas('organisedActivities');
             })
-            ->with(['batch:id,name', 'roles:id,name'])
+            ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -60,7 +60,7 @@ final class FundTransferService
                 $query->whereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::Admin->value))
                     ->orWhereHas('organisedActivities');
             })
-            ->with(['batch:id,name', 'roles:id,name'])
+            ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -81,7 +81,7 @@ final class FundTransferService
                             ->whereNotNull('batch_id');
                     });
             })
-            ->with(['batch:id,name', 'roles:id,name'])
+            ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'role', 'batch_id']);
@@ -127,6 +127,14 @@ final class FundTransferService
                 ]);
             }
 
+            if ($direction === FundTransferDirection::BatchToOrganiser
+                && $activity !== null
+                && $data['amount'] > $this->remainingActivityBudget($activity)) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This amount is more than the remaining budget for this activity.',
+                ]);
+            }
+
             return $this->recordTransfer([
                 'batchId' => $batch->getKey(),
                 'activityId' => $activity?->getKey(),
@@ -149,12 +157,20 @@ final class FundTransferService
             : Activity::query()->findOrFail($data['activityId']);
 
         if ($to->getKey() === $from->getKey()) {
-            throw ValidationException::withMessages([
-                'to_user_id' => 'You cannot send money to yourself.',
-            ]);
-        }
+            if ($activity === null || ! $activity->hasOrganiser($from)) {
+                throw ValidationException::withMessages([
+                    'to_user_id' => 'You cannot send money to yourself unless you organise the selected activity.',
+                ]);
+            }
 
-        if ($to->isBatchTreasurer() && $to->batch_id !== null) {
+            $direction = FundTransferDirection::MainToOrganiser;
+            $batchId = null;
+            $activityId = $activity->getKey();
+        } elseif ($activity !== null && $activity->hasOrganiser($to)) {
+            $direction = FundTransferDirection::MainToOrganiser;
+            $batchId = null;
+            $activityId = $activity->getKey();
+        } elseif ($to->isBatchTreasurer() && $to->batch_id !== null) {
             $direction = FundTransferDirection::MainToBatch;
             $batchId = $to->batch_id;
             $activityId = null;
@@ -177,12 +193,20 @@ final class FundTransferService
         /**
          * @throws Throwable
          */
-        return DB::transaction(function () use ($from, $to, $direction, $batchId, $activityId, $data): FundTransfer {
+        return DB::transaction(function () use ($from, $to, $activity, $direction, $batchId, $activityId, $data): FundTransfer {
             User::query()->whereKey($from->getKey())->lockForUpdate()->firstOrFail();
 
             if ($data['amount'] > $this->usableMainBalanceInHand()) {
                 throw ValidationException::withMessages([
                     'amount' => 'This amount is more than the Main Treasury balance in hand.',
+                ]);
+            }
+
+            if ($direction === FundTransferDirection::MainToOrganiser
+                && $activity !== null
+                && $data['amount'] > $this->remainingActivityBudget($activity)) {
+                throw ValidationException::withMessages([
+                    'amount' => 'This amount is more than the remaining budget for this activity.',
                 ]);
             }
 
@@ -300,9 +324,10 @@ final class FundTransferService
             FundTransferDirection::batchInflows(),
         ));
 
+        $statuses = FundTransferStatus::countedInBalances();
         $collected = $this->collectedFor($batch);
-        $handedOver = $this->sum($sent, FundTransferStatus::Confirmed);
-        $received = $this->sum($incoming, FundTransferStatus::Confirmed);
+        $handedOver = $this->sumStatuses($sent, $statuses);
+        $received = $this->sumStatuses($incoming, $statuses);
         $inHand = round($collected + $received - $handedOver, 2);
         $reserve = $this->reserves->forBatch($batch);
 
@@ -335,9 +360,10 @@ final class FundTransferService
         $batches = $batchRows
             ->map(function (array $row) use ($transfers): array {
                 $batchId = $row['batchId'] ?? null;
+                $statuses = FundTransferStatus::countedInBalances();
                 $batchTransfers = $batchId === null ? collect() : $transfers->where('batch_id', $batchId);
-                $handedOver = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchOutflows());
-                $received = $this->sum($batchTransfers, FundTransferStatus::Confirmed, FundTransferDirection::batchInflows());
+                $handedOver = $this->sumStatuses($batchTransfers, $statuses, FundTransferDirection::batchOutflows());
+                $received = $this->sumStatuses($batchTransfers, $statuses, FundTransferDirection::batchInflows());
                 $inHand = round((float) $row['collected'] + $received - $handedOver, 2);
                 $reserve = $this->reserves->forBatchId($batchId);
 
@@ -485,8 +511,9 @@ final class FundTransferService
         $transfers ??= FundTransfer::query()
             ->get(['id', 'batch_id', 'activity_id', 'direction', 'status', 'amount']);
 
-        $incoming = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainInflows());
-        $outgoing = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainOutflows());
+        $statuses = FundTransferStatus::countedInBalances();
+        $incoming = $this->sumStatuses($transfers, $statuses, FundTransferDirection::mainInflows());
+        $outgoing = $this->sumStatuses($transfers, $statuses, FundTransferDirection::mainOutflows());
 
         return round($incoming - $outgoing, 2);
     }
@@ -497,21 +524,53 @@ final class FundTransferService
     }
 
     /**
+     * Budget left for an activity after money sent to it and money returned from it.
+     *
+     * Pending transfers count because the money has already moved. The budget is
+     * shared between every organiser of the activity.
+     */
+    public function remainingActivityBudget(Activity $activity): float
+    {
+        $statuses = FundTransferStatus::countedInBalanceValues();
+
+        $sent = (float) FundTransfer::query()
+            ->where('activity_id', $activity->getKey())
+            ->whereIn('status', $statuses)
+            ->whereIn('direction', $this->directionValues(FundTransferDirection::organiserInflows()))
+            ->sum('amount');
+
+        $returned = (float) FundTransfer::query()
+            ->where('activity_id', $activity->getKey())
+            ->whereIn('status', $statuses)
+            ->whereIn('direction', $this->directionValues(FundTransferDirection::organiserOutflows()))
+            ->sum('amount');
+
+        return round(max(0.0, (float) $activity->budget_amount - $sent + $returned), 2);
+    }
+
+    /**
      * Cash held by the given user, based on their roles. Display-only; the ledger
      * is not changed. Reserves are already netted out of each usable figure.
      *
-     * @return array{total: float, parts: array<int, array{label: string, amount: float}>}
+     * @return array{total: float, gross?: float, reserve?: float, available?: float, parts: array<int, array{label: string, amount: float}>}
      */
     public function cashHeldBy(User $user): array
     {
-        $parts = [];
-
         if ($user->isMainTreasurer()) {
-            $parts[] = [
-                'label' => 'Main Treasury',
-                'amount' => $this->usableMainBalanceInHand(),
+            $gross = $this->mainBalanceInHand();
+            $reserve = $this->reserves->forMain();
+            $available = round(max(0.0, $gross - $reserve), 2);
+
+            return [
+                'total' => $available,
+                'gross' => $gross,
+                'reserve' => $reserve,
+                'available' => $available,
+                'parts' => [['label' => 'Main Treasury', 'amount' => $gross]],
             ];
         }
+
+        $parts = [];
 
         if ($user->isBatchTreasurer() && $user->batch !== null) {
             $batchData = $this->forBatch($user->batch);
@@ -645,7 +704,7 @@ final class FundTransferService
     {
         $transfers = FundTransfer::query()
             ->where('activity_id', $activity->getKey())
-            ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('status', FundTransferStatus::countedInBalanceValues())
             ->get(['direction', 'amount', 'from_user_id', 'to_user_id']);
 
         $received = $transfers
@@ -681,8 +740,9 @@ final class FundTransferService
 
         foreach ($activityIds as $activityId) {
             $activityTransfers = $transfers->where('activity_id', $activityId);
-            $received = $this->sum($activityTransfers, FundTransferStatus::Confirmed, FundTransferDirection::organiserInflows());
-            $returned = $this->sum($activityTransfers, FundTransferStatus::Confirmed, FundTransferDirection::organiserOutflows());
+            $statuses = FundTransferStatus::countedInBalances();
+            $received = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserInflows());
+            $returned = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserOutflows());
             $spent = (float) ($activities->get($activityId)?->getAttribute('expenses_sum_amount') ?? 0);
 
             $held += max(0.0, $received - $returned - $spent);
@@ -697,8 +757,18 @@ final class FundTransferService
      */
     private function sum(SupportCollection $transfers, FundTransferStatus $status, ?array $directions = null): float
     {
+        return $this->sumStatuses($transfers, [$status], $directions);
+    }
+
+    /**
+     * @param  SupportCollection<int, FundTransfer>  $transfers
+     * @param  array<int, FundTransferStatus>  $statuses
+     * @param  array<int, FundTransferDirection>|null  $directions
+     */
+    private function sumStatuses(SupportCollection $transfers, array $statuses, ?array $directions = null): float
+    {
         return round((float) $transfers
-            ->filter(fn (FundTransfer $transfer): bool => $transfer->status === $status
+            ->filter(fn (FundTransfer $transfer): bool => in_array($transfer->status, $statuses, true)
                 && ($directions === null || $this->matches($transfer->direction, $directions)))
             ->sum('amount'), 2);
     }
@@ -773,15 +843,16 @@ final class FundTransferService
 
     private function balanceInHand(Batch $batch): float
     {
+        $statuses = FundTransferStatus::countedInBalanceValues();
         $collected = $this->collectedFor($batch);
         $handedOver = (float) FundTransfer::query()
             ->where('batch_id', $batch->getKey())
-            ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('status', $statuses)
             ->whereIn('direction', $this->directionValues(FundTransferDirection::batchOutflows()))
             ->sum('amount');
         $received = (float) FundTransfer::query()
             ->where('batch_id', $batch->getKey())
-            ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('status', $statuses)
             ->whereIn('direction', $this->directionValues(FundTransferDirection::batchInflows()))
             ->sum('amount');
 

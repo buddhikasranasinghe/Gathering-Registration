@@ -11,6 +11,27 @@ enum FundTransferStatus: string
     case Rejected = 'rejected';
     case Cancelled = 'cancelled';
 
+    /**
+     * Statuses that still represent money which has moved between holders.
+     *
+     * Money leaves the sender's hands when it is handed over, not when the
+     * recipient confirms it, so pending transfers count towards cash balances.
+     *
+     * @return array<int, self>
+     */
+    public static function countedInBalances(): array
+    {
+        return [self::Pending, self::Confirmed];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function countedInBalanceValues(): array
+    {
+        return array_map(static fn (self $status): string => $status->value, self::countedInBalances());
+    }
+
     public function label(): string
     {
         return match ($this) {

@@ -12,6 +12,7 @@ use App\Participation\Entities\Batch;
 use App\Participation\Entities\FundTransfer;
 use App\Participation\Entities\FundTransferDirection;
 use App\Participation\Entities\FundTransferMethod;
+use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Services\FundTransferService;
@@ -170,6 +171,30 @@ final class RefundReserveServiceTest extends TestCase
             && $handovers['totals']['reserve'] === 4000.0
             && $handovers['totals']['usableInHand'] === 0.0);
         $response->assertViewHas('funds', fn (array $funds): bool => $funds['totals']['cashBalance'] === 0.0);
+    }
+
+    #[Test]
+    public function test_pending_handover_leaves_the_batch_and_counts_for_the_main_treasurer(): void
+    {
+        [$batch, $treasurer] = $this->batchWithTentativePayment(4000);
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+
+        FundTransfer::factory()
+            ->for($batch)
+            ->for($treasurer, 'fromUser')
+            ->create([
+                'direction' => FundTransferDirection::BatchToMain,
+                'to_user_id' => $mainTreasurer->getKey(),
+                'to_user_name' => $mainTreasurer->name,
+                'amount' => 4000,
+                'status' => FundTransferStatus::Pending,
+            ]);
+
+        $this->assertSame(0.0, app(RefundReserveService::class)->forBatch($batch));
+        $this->assertSame(4000.0, app(RefundReserveService::class)->forMain());
+        $this->assertSame(0.0, app(FundTransferService::class)->forBatch($batch)['inHand']);
+        $this->assertSame(4000.0, app(FundTransferService::class)->mainBalanceInHand());
+        $this->assertSame(0.0, app(FundTransferService::class)->usableMainBalanceInHand());
     }
 
     /**

@@ -9,7 +9,11 @@ use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityExpense;
+use App\Participation\Entities\AttendanceStatus;
 use App\Participation\Entities\Batch;
+use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferDirection;
+use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantRelation;
@@ -77,6 +81,61 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['collected'] === 4000.0);
+    }
+
+    #[Test]
+    public function test_main_treasurer_sees_gross_reserved_and_available_cash(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $batch = Batch::factory()->create();
+        $treasurer = User::factory()->admin()->create(['batch_id' => $batch->id]);
+
+        $participant = Participant::factory()->create([
+            'batch_id' => $batch->id,
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+        Payment::factory()->for($participant)->create(['amount' => '4000.00']);
+
+        FundTransfer::factory()->create([
+            'batch_id' => $batch->id,
+            'direction' => FundTransferDirection::BatchToMain,
+            'from_user_id' => $treasurer->id,
+            'from_user_name' => $treasurer->name,
+            'to_user_id' => $mainTreasurer->id,
+            'to_user_name' => $mainTreasurer->name,
+            'amount' => 4000,
+            'status' => FundTransferStatus::Pending,
+        ]);
+
+        $response = $this->actingAs($mainTreasurer)->get(route('treasury.index'));
+
+        $response->assertOk();
+        $response->assertSeeText('Reserved for refunds');
+        $response->assertSeeText('Available to allocate');
+        $response->assertViewHas('yourCash', fn (array $cash): bool => $cash['gross'] === 4000.0
+            && $cash['reserve'] === 4000.0
+            && $cash['available'] === 0.0);
+    }
+
+    #[Test]
+    public function test_send_form_offers_activity_first_recipient_filtering(): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $activity = Activity::factory()->create(['name' => 'Lunch']);
+        $organiser = User::factory()->create(['name' => 'Kamala Silva']);
+        $activity->organisers()->attach($organiser);
+
+        $response = $this->actingAs($mainTreasurer)->get(route('treasury.index', [
+            'section' => 'handovers',
+            'direction' => 'send',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('data-fund-transfer-activity', false);
+        $response->assertSee('data-activity-ids="'.$activity->id.'"', false);
+        $response->assertSeeText('Kamala Silva');
     }
 
     #[Test]

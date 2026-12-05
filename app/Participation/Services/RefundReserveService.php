@@ -41,7 +41,7 @@ final class RefundReserveService
         }
 
         $transfers = FundTransfer::query()
-            ->where('status', FundTransferStatus::Confirmed)
+            ->whereIn('status', FundTransferStatus::countedInBalanceValues())
             ->orderBy('handed_over_at')
             ->orderBy('id')
             ->get([

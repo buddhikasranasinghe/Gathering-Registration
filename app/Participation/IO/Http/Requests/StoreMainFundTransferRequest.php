@@ -56,8 +56,21 @@ class StoreMainFundTransferRequest extends FormRequest
                     return;
                 }
 
+                $activityId = $this->integer('activity_id');
+                $activity = $activityId > 0 ? Activity::query()->find($activityId) : null;
+
                 if ($recipient->getKey() === $this->user()?->getKey()) {
-                    $validator->errors()->add('to_user_id', 'You cannot send money to yourself.');
+                    if ($activity === null || ! $activity->hasOrganiser($recipient)) {
+                        $validator->errors()->add('to_user_id', 'Choose an activity you organise to send money to yourself.');
+                    }
+
+                    return;
+                }
+
+                if ($activity !== null) {
+                    if (! $activity->hasOrganiser($recipient)) {
+                        $validator->errors()->add('activity_id', 'Choose an activity that this organiser is organising.');
+                    }
 
                     return;
                 }
@@ -72,11 +85,7 @@ class StoreMainFundTransferRequest extends FormRequest
                     return;
                 }
 
-                $activity = Activity::query()->find($this->integer('activity_id'));
-
-                if ($activity === null || ! $activity->hasOrganiser($recipient)) {
-                    $validator->errors()->add('activity_id', 'Choose an activity that this organiser is organising.');
-                }
+                $validator->errors()->add('activity_id', 'Choose an activity that this organiser is organising.');
             },
         ];
     }
