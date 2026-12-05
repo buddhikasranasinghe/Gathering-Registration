@@ -19,6 +19,7 @@ final class ActivityFundsService
     {
         $activities = Activity::query()
             ->withSum('expenses', 'amount')
+            ->with('organisers:id,name')
             ->orderByRaw('scheduled_at IS NULL')
             ->orderBy('scheduled_at')
             ->orderBy('name')
