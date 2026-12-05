@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Participation\Services;
 
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
 use App\Operations\Entities\Activity;
@@ -241,7 +242,7 @@ final class FundTransferService
 
         $isOrganiser = $activity->hasOrganiser($from);
 
-        if (! $isOrganiser && ! $from->canManageOperations()) {
+        if (! $isOrganiser && ! $from->activeCanManageOperations()) {
             throw ValidationException::withMessages([
                 'activity' => 'You do not organise this activity.',
             ]);
@@ -442,7 +443,27 @@ final class FundTransferService
     public function destinationFor(FundTransfer $fundTransfer, User $actor): string
     {
         $direction = $fundTransfer->wasSentBy($actor) ? 'send' : 'receive';
-        $batchId = $fundTransfer->batch_id ?? ($actor->isBatchScoped() ? $actor->batch_id : null);
+        $batchId = $fundTransfer->batch_id ?? ($actor->activeIsBatchScoped() ? $actor->batch_id : null);
+
+        $duty = $actor->activeDuty();
+
+        if ($duty === Duty::BatchTreasurer && $batchId !== null) {
+            return route('treasury.batches.show', [
+                'batch' => $batchId,
+                'section' => 'handovers',
+                'direction' => $direction,
+            ]);
+        }
+
+        if ($duty === Duty::MainTreasurer) {
+            return route('treasury.index', ['section' => 'handovers', 'direction' => $direction]);
+        }
+
+        if ($duty === Duty::Organiser) {
+            return $fundTransfer->activity_id !== null
+                ? route('operations.activities.show', $fundTransfer->activity_id)
+                : route('operations.activities.index');
+        }
 
         if ($actor->isBatchScoped() && $batchId !== null) {
             return route('treasury.batches.show', [
@@ -555,7 +576,10 @@ final class FundTransferService
      */
     public function cashHeldBy(User $user): array
     {
-        if ($user->isMainTreasurer()) {
+        $duty = $user->activeDuty();
+        $isMainDuty = $duty === Duty::MainTreasurer || ($duty === null && $user->isMainTreasurer());
+
+        if ($isMainDuty) {
             $gross = $this->mainBalanceInHand();
             $reserve = $this->reserves->forMain();
             $available = round(max(0.0, $gross - $reserve), 2);
@@ -569,9 +593,12 @@ final class FundTransferService
             ];
         }
 
+        $includeBatch = $duty === Duty::BatchTreasurer || ($duty === null && $user->isBatchTreasurer());
+        $includeActivities = $duty === Duty::Organiser || ($duty === null && $user->organisedActivities()->exists());
+
         $parts = [];
 
-        if ($user->isBatchTreasurer() && $user->batch !== null) {
+        if ($includeBatch && $user->batch !== null) {
             $batchData = $this->forBatch($user->batch);
 
             $parts[] = [
@@ -580,7 +607,7 @@ final class FundTransferService
             ];
         }
 
-        if ($user->organisedActivities()->exists()) {
+        if ($includeActivities) {
             foreach ($user->organisedActivities as $activity) {
                 $activityData = $this->forActivity($activity, $user);
 

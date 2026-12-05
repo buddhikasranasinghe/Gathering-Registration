@@ -21,7 +21,7 @@ class StoreActivityReturnRequest extends FormRequest
         /** @var Activity $activity */
         $activity = $this->route('activity');
 
-        return $this->user()?->canWorkOnActivity($activity) ?? false;
+        return $this->user()?->activeCanWorkOnActivity($activity) ?? false;
     }
 
     /**

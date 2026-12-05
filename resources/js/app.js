@@ -175,50 +175,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.querySelectorAll('[data-role-picker]').forEach((picker) => {
-        const permissionRadios = Array.from(picker.querySelectorAll('input[name="permission"]'));
-        const treasurerCheckboxes = Array.from(picker.querySelectorAll('input[name="treasurer_roles[]"]'));
-        const superAdminRadio = permissionRadios.find((radio) => radio.value === 'super_admin');
-        const userRadio = permissionRadios.find((radio) => radio.value === 'user');
-
-        if (! superAdminRadio || ! userRadio) {
-            return;
-        }
-
-        const lockedCheckboxes = new Set(treasurerCheckboxes.filter((checkbox) => checkbox.disabled));
-
-        const syncTreasurerRoles = () => {
-            const isSuperAdmin = superAdminRadio.checked;
-
-            treasurerCheckboxes.forEach((checkbox) => {
-                checkbox.disabled = isSuperAdmin || lockedCheckboxes.has(checkbox);
-
-                if (isSuperAdmin) {
-                    checkbox.checked = false;
-                }
-            });
-        };
-
-        permissionRadios.forEach((radio) => radio.addEventListener('change', syncTreasurerRoles));
-
-        treasurerCheckboxes.forEach((checkbox) => {
-            checkbox.addEventListener('change', () => {
-                if (checkbox.checked) {
-                    userRadio.checked = true;
-                }
-
-                syncTreasurerRoles();
-            });
-        });
-
-        syncTreasurerRoles();
-    });
-
     document.addEventListener('click', (event) => {
-        document.querySelectorAll('[data-role-picker][open]').forEach((picker) => {
+        document.querySelectorAll('[data-role-picker][open], [data-duty-switcher][open]').forEach((picker) => {
             if (! picker.contains(event.target)) {
                 picker.removeAttribute('open');
             }
+        });
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') {
+            return;
+        }
+
+        document.querySelectorAll('[data-role-picker][open], [data-duty-switcher][open]').forEach((picker) => {
+            picker.removeAttribute('open');
         });
     });
 

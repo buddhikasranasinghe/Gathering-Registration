@@ -20,7 +20,7 @@ class CreateFundTransferReceiptUploadUrlRequest extends CreateUploadUrlRequest
         }
 
         if ($activity instanceof Activity) {
-            return $user->canWorkOnActivity($activity);
+            return $user->activeCanWorkOnActivity($activity);
         }
 
         return $user->isAdministrator();

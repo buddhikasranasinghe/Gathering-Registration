@@ -13,7 +13,7 @@
 
             <p class="min-w-0 flex-1 text-sm leading-snug text-amber-900 dark:text-amber-100">
                 You are impersonating <span class="font-semibold">{{ $impersonated->name }}</span>
-                <span class="text-amber-700/80 dark:text-amber-200/80">({{ $impersonated->displayRoleLabel() }})</span>.
+                <span class="text-amber-700/80 dark:text-amber-200/80">({{ $impersonated->dutySummary() }})</span>.
                 Anything you do is recorded against their account.
             </p>
 

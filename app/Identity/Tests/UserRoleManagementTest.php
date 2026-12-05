@@ -55,7 +55,7 @@ final class UserRoleManagementTest extends TestCase
     }
 
     #[Test]
-    public function when_a_super_admin_combines_super_admin_with_a_treasurer_role_then_the_change_is_rejected(): void
+    public function when_a_super_admin_combines_super_admin_with_a_treasurer_role_then_both_are_saved(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();
         $user = User::factory()->for(Batch::factory())->create();
@@ -68,10 +68,14 @@ final class UserRoleManagementTest extends TestCase
             ],
         );
 
-        $response->assertSessionHasErrors([
-            'treasurer_roles' => 'Super Admin cannot also be a treasurer.',
-        ]);
-        $this->assertSame(UserRole::User, $user->refresh()->role);
+        $this->assertRolesWereUpdated(
+            $response,
+            $user,
+            [UserRole::SuperAdmin, UserRole::MainTreasurer],
+            'Super Admin and Main Treasurer',
+        );
+        $this->assertTrue($user->isSuperAdmin());
+        $this->assertTrue($user->isMainTreasurer());
     }
 
     #[Test]

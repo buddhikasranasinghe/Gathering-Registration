@@ -1,5 +1,7 @@
 @props(['dismissible' => false])
 
+@php($user = auth()->user())
+
 <div class="flex h-full min-h-0 flex-col">
     <div class="flex items-center gap-2.5 border-b border-slate-300/50 px-5 py-5 dark:border-white/[0.06]">
         <a href="{{ route('home') }}" class="flex min-w-0 flex-1 items-center gap-2.5">
@@ -31,35 +33,37 @@
     <nav aria-label="Main navigation" class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         <p class="sidebar-heading mb-2">Menu</p>
 
-        <x-ui.sidebar-link :href="route('home')" icon="home" :active="request()->routeIs('home')">
-            Home
-        </x-ui.sidebar-link>
+        @if ($user->activeDuty() === null)
+            <x-ui.sidebar-link :href="route('home')" icon="home" :active="request()->routeIs('home')">
+                Home
+            </x-ui.sidebar-link>
+        @endif
 
-        @if (auth()->user()->isAdministrator())
+        @if ($user->activeCanManageParticipants())
             <x-ui.sidebar-link :href="route('participants.index')" icon="participants" :active="request()->routeIs('participants.*')">
                 Participants
             </x-ui.sidebar-link>
         @endif
 
-        @if (auth()->user()->isSuperAdmin())
+        @if ($user->activeCanViewAdmin())
             <x-ui.sidebar-link :href="route('batches.index')" icon="batches" :active="request()->routeIs('batches.*')">
                 Batches
             </x-ui.sidebar-link>
         @endif
 
-        @if (auth()->user()->isAdministrator())
+        @if ($user->activeCanViewTreasury())
             <x-ui.sidebar-link :href="route('treasury.index')" icon="treasury" :active="request()->routeIs('treasury.*')">
                 Treasury
             </x-ui.sidebar-link>
         @endif
 
-        @if (auth()->user()->canAccessOperations())
+        @if ($user->activeCanAccessOperations())
             <x-ui.sidebar-link :href="route('operations.activities.index')" icon="operations" :active="request()->routeIs('operations.*')">
                 Operations
             </x-ui.sidebar-link>
         @endif
 
-        @if (auth()->user()->isSuperAdmin())
+        @if ($user->activeCanViewAdmin())
             <x-ui.sidebar-link :href="route('users.index')" icon="users" :active="request()->routeIs('users.*')">
                 Users
             </x-ui.sidebar-link>
@@ -72,17 +76,19 @@
 
     <div class="border-t border-slate-300/50 p-3 dark:border-white/[0.06]">
         <div class="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5">
-            <x-ui.avatar :name="auth()->user()->name" size="sm" />
+            <x-ui.avatar :name="$user->name" size="sm" />
 
             <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-semibold leading-tight text-slate-900 dark:text-white">
-                    {{ auth()->user()->name }}
+                    {{ $user->name }}
                 </p>
-                <x-ui.role-badge :role="auth()->user()->role" :label="auth()->user()->displayRoleLabel()" size="sm" class="mt-1" />
+                <x-ui.role-badge :role="$user->accountRole()" :label="$user->accountRole()->label()" size="sm" class="mt-1" />
             </div>
 
             <x-ui.theme-toggle />
         </div>
+
+        <x-ui.duty-switcher :user="$user" />
 
         <form method="POST" action="{{ route('logout') }}" class="mt-1.5">
             @csrf
