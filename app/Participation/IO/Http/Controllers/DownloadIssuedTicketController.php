@@ -21,7 +21,7 @@ class DownloadIssuedTicketController extends Controller
     ): StreamedResponse {
         $user = $request->user();
 
-        if ($user->isBatchScoped() && $participant->batch_id !== $user->batch_id) {
+        if ($user->activeIsBatchScoped() && $participant->batch_id !== $user->batch_id) {
             abort(404);
         }
 

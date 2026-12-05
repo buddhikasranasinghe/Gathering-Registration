@@ -54,9 +54,9 @@ class ParticipantController extends Controller
             'runs' => $runs,
             'showImportPanel' => $showImportPanel,
             'stats' => $this->rosterStats($user),
-            'canImport' => $user->isSuperAdmin(),
-            'canFilterByBatch' => ! $user->isBatchScoped(),
-            'hasAssignedBatch' => ! $user->isBatchScoped() || $user->batch_id !== null,
+            'canImport' => $user->activeCanViewAdmin(),
+            'canFilterByBatch' => ! $user->activeIsBatchScoped(),
+            'hasAssignedBatch' => ! $user->activeIsBatchScoped() || $user->batch_id !== null,
         ]);
     }
 
@@ -90,7 +90,7 @@ class ParticipantController extends Controller
             ->whereNull('archived_at')
             ->whereNull('primary_participant_id');
 
-        if (! $user->isBatchScoped() && $filters['batchId'] !== null) {
+        if (! $user->activeIsBatchScoped() && $filters['batchId'] !== null) {
             $query->where('batch_id', $filters['batchId']);
         }
 
@@ -226,7 +226,7 @@ class ParticipantController extends Controller
             ->orderBy('name')
             ->orderBy('id');
 
-        if ($user->isBatchScoped()) {
+        if ($user->activeIsBatchScoped()) {
             $query->whereKey($user->batch_id);
         }
 
@@ -237,7 +237,7 @@ class ParticipantController extends Controller
     {
         $query = Participant::query();
 
-        if (! $user->isBatchScoped()) {
+        if (! $user->activeIsBatchScoped()) {
             return $query;
         }
 

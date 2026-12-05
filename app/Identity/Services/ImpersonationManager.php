@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Services;
 
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Identity\Exceptions\ImpersonationNotAllowedException;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ final class ImpersonationManager
     public const ACTOR_ID_KEY = 'impersonation.actor_id';
 
     public const ACTOR_NAME_KEY = 'impersonation.actor_name';
+
+    public const ACTOR_DUTY_KEY = 'impersonation.actor_duty';
 
     public function isActive(): bool
     {
@@ -81,7 +84,10 @@ final class ImpersonationManager
         session()->put([
             self::ACTOR_ID_KEY => $actor->getKey(),
             self::ACTOR_NAME_KEY => $actor->name,
+            self::ACTOR_DUTY_KEY => session()->get('active_duty'),
         ]);
+
+        session()->put('active_duty', Duty::DEFAULT_VALUE);
 
         Auth::login($target);
         session()->regenerate();
@@ -95,6 +101,7 @@ final class ImpersonationManager
     public function stop(): ?User
     {
         $actor = $this->impersonator();
+        $actorDuty = session()->get(self::ACTOR_DUTY_KEY);
 
         $this->forget();
 
@@ -109,12 +116,18 @@ final class ImpersonationManager
         Auth::login($actor);
         session()->regenerate();
 
+        if (is_string($actorDuty)) {
+            session()->put('active_duty', $actorDuty);
+        } else {
+            session()->forget('active_duty');
+        }
+
         return $actor;
     }
 
     public function forget(): void
     {
-        session()->forget([self::ACTOR_ID_KEY, self::ACTOR_NAME_KEY]);
+        session()->forget([self::ACTOR_ID_KEY, self::ACTOR_NAME_KEY, self::ACTOR_DUTY_KEY]);
     }
 
     /**

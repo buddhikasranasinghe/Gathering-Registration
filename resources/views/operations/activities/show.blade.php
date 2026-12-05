@@ -231,7 +231,7 @@
                         @foreach ($activity->organisers as $organiser)
                             <li class="flex items-center justify-between gap-2">
                                 <span class="text-sm text-slate-700 dark:text-slate-300">{{ $organiser->name }}</span>
-                                <x-ui.role-badge :role="$organiser->role" :label="$organiser->displayRoleLabel()" />
+                                <x-ui.role-badge :role="$organiser->role" :label="$organiser->dutySummary()" />
                             </li>
                         @endforeach
                     </ul>
@@ -254,7 +254,7 @@
                                         class="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 dark:border-white/20 dark:bg-white/10"
                                     >
                                     <span>{{ $user->name }}</span>
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $user->displayRoleLabel() }}</span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $user->dutySummary() }}</span>
                                 </label>
                             @endforeach
                         </div>

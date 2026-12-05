@@ -34,6 +34,13 @@ class User extends Authenticatable
 
     private bool $skipRoleSync = false;
 
+    private ?Duty $activeDuty = null;
+
+    private bool $activeDutyResolved = false;
+
+    /** @var array<int, Duty>|null */
+    private ?array $availableDutiesCache = null;
+
     /**
      * Get the attributes that should be cast.
      *
@@ -173,6 +180,7 @@ class User extends Authenticatable
             ));
 
             $this->unsetRelation('roles');
+            $this->forgetAvailableDuties();
             $this->forceFill(['role' => UserRole::primaryFor($roles)])->save();
         } finally {
             $this->skipRoleSync = false;
@@ -252,5 +260,181 @@ class User extends Authenticatable
         }
 
         return $label;
+    }
+
+    /**
+     * The account-level role: Super Admin or User.
+     */
+    public function accountRole(): UserRole
+    {
+        return $this->isSuperAdmin() ? UserRole::SuperAdmin : UserRole::User;
+    }
+
+    /**
+     * Every duty held by the account, in switcher order.
+     *
+     * @return array<int, Duty>
+     */
+    public function availableDuties(): array
+    {
+        if ($this->availableDutiesCache !== null) {
+            return $this->availableDutiesCache;
+        }
+
+        $duties = [];
+
+        if ($this->hasRoleValue(UserRole::MainTreasurer)) {
+            $duties[] = Duty::MainTreasurer;
+        }
+
+        if ($this->hasRoleValue(UserRole::Admin)) {
+            $duties[] = Duty::BatchTreasurer;
+        }
+
+        if ($this->organisedActivities()->exists()) {
+            $duties[] = Duty::Organiser;
+        }
+
+        return $this->availableDutiesCache = $duties;
+    }
+
+    public function forgetAvailableDuties(): void
+    {
+        $this->availableDutiesCache = null;
+    }
+
+    public function primaryDuty(): ?Duty
+    {
+        return $this->availableDuties()[0] ?? null;
+    }
+
+    /**
+     * The duty the account is acting as. Null means the default account view.
+     */
+    public function activeDuty(): ?Duty
+    {
+        if (! $this->activeDutyResolved) {
+            return null;
+        }
+
+        if ($this->activeDuty !== null && ! in_array($this->activeDuty, $this->availableDuties(), true)) {
+            return null;
+        }
+
+        return $this->activeDuty;
+    }
+
+    public function setActiveDuty(?Duty $duty): void
+    {
+        $this->activeDuty = $duty;
+        $this->activeDutyResolved = true;
+    }
+
+    /**
+     * The label for a duty, or the account role when no duty is given.
+     */
+    public function dutyLabel(?Duty $duty = null): string
+    {
+        $duty ??= $this->primaryDuty();
+
+        if ($duty === null) {
+            return $this->accountRole()->label();
+        }
+
+        $label = $duty->label();
+
+        if ($duty === Duty::BatchTreasurer && $this->batch !== null) {
+            $label .= ' — '.$this->batch->name;
+        }
+
+        return $label;
+    }
+
+    /**
+     * The label for every duty held by the account.
+     */
+    public function dutySummary(): string
+    {
+        $duties = $this->availableDuties();
+
+        if ($duties === []) {
+            return $this->accountRole()->label();
+        }
+
+        return implode(' + ', array_map(
+            fn (Duty $duty): string => $this->dutyLabel($duty),
+            $duties,
+        ));
+    }
+
+    public function activeDutyLabel(): string
+    {
+        $duty = $this->activeDuty();
+
+        return $duty === null ? $this->accountRole()->label() : $this->dutyLabel($duty);
+    }
+
+    /**
+     * Whether the active view belongs to the Super Admin account area.
+     */
+    public function activeCanViewAdmin(): bool
+    {
+        return $this->activeDuty() === null && $this->isSuperAdmin();
+    }
+
+    public function activeCanManageParticipants(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer, Duty::BatchTreasurer => true,
+            Duty::Organiser => false,
+        };
+    }
+
+    public function activeCanViewTreasury(): bool
+    {
+        return $this->activeCanManageParticipants();
+    }
+
+    public function activeCanAccessOperations(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer, Duty::Organiser => true,
+            Duty::BatchTreasurer => false,
+        };
+    }
+
+    public function activeCanManageOperations(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer => true,
+            Duty::BatchTreasurer, Duty::Organiser => false,
+        };
+    }
+
+    public function activeCanWorkOnActivity(Activity $activity): bool
+    {
+        return $this->activeCanManageOperations() || $activity->hasOrganiser($this);
+    }
+
+    public function activeIsBatchScoped(): bool
+    {
+        return $this->activeDuty() === Duty::BatchTreasurer;
+    }
+
+    /**
+     * Whether the active view can open the named area.
+     */
+    public function canAccessArea(string $area): bool
+    {
+        return match ($area) {
+            'admin' => $this->activeCanViewAdmin(),
+            'participants' => $this->activeCanManageParticipants(),
+            'treasury' => $this->activeCanViewTreasury(),
+            'operations' => $this->activeCanAccessOperations(),
+            default => false,
+        };
     }
 }

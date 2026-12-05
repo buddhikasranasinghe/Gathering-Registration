@@ -24,68 +24,132 @@
         </div>
     </section>
 
+    @php
+        $user = auth()->user();
+        $duties = $user->availableDuties();
+        $activeDuty = $user->activeDuty();
+    @endphp
+
     <div class="grid gap-6 lg:grid-cols-3">
         <section class="glass animate-rise p-6 sm:p-8 lg:col-span-2">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="flex items-center gap-4">
-                    <x-ui.avatar :name="auth()->user()->name" size="lg" />
+                    <x-ui.avatar :name="$user->name" size="lg" />
 
                     <div>
                         <h1 class="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                            Welcome, {{ auth()->user()->name }}
+                            Welcome, {{ $user->name }}
                         </h1>
                         <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                            You are signed in with a verified email address.
+                            @if ($activeDuty === null)
+                                You are in the default view.
+                            @else
+                                You are acting as {{ $user->dutyLabel($activeDuty) }}.
+                            @endif
                         </p>
                     </div>
                 </div>
 
-                <x-ui.role-badge :role="auth()->user()->role" :label="auth()->user()->displayRoleLabel()" />
+                <x-ui.role-badge :role="$user->accountRole()" :label="$user->accountRole()->label()" />
             </div>
 
             <dl class="mt-8 grid gap-4 sm:grid-cols-2">
                 <div class="glass-soft p-4">
                     <dt class="label">Email</dt>
-                    <dd class="mt-1.5 break-all text-sm font-semibold text-slate-800 dark:text-slate-100">{{ auth()->user()->email }}</dd>
+                    <dd class="mt-1.5 break-all text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $user->email }}</dd>
                 </div>
 
                 <div class="glass-soft p-4">
-                    <dt class="label">Role</dt>
-                    <dd class="mt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ auth()->user()->displayRoleLabel() }}</dd>
+                    <dt class="label">Account role</dt>
+                    <dd class="mt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $user->accountRole()->label() }}</dd>
                 </div>
             </dl>
         </section>
 
-        <section class="glass animate-rise p-6 lg:col-span-1">
-            <p class="label">Quick links</p>
+        <div class="flex flex-col gap-6">
+            @if ($duties !== [])
+                <section class="glass animate-rise p-6">
+                    <p class="label">Your duties</p>
 
-            <div class="mt-4 flex flex-col gap-2.5">
-                @if (auth()->user()->isAdministrator())
-                    <a href="{{ route('participants.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
-                        <span>Participants</span>
-                        <span aria-hidden="true">&rarr;</span>
-                    </a>
-                    <a href="{{ route('treasury.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
-                        <span>Treasury</span>
-                        <span aria-hidden="true">&rarr;</span>
-                    </a>
-                @endif
+                    <div class="mt-4 flex flex-col gap-2.5">
+                        @foreach ($duties as $duty)
+                            @php($isActive = $activeDuty === $duty)
 
-                @if (auth()->user()->isSuperAdmin())
-                    <a href="{{ route('users.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
-                        <span>Users</span>
-                        <span aria-hidden="true">&rarr;</span>
-                    </a>
-                    <a href="{{ route('batches.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
-                        <span>Batches</span>
-                        <span aria-hidden="true">&rarr;</span>
-                    </a>
-                @endif
-            </div>
+                            <form method="POST" action="{{ route('duty.switch') }}">
+                                @csrf
+                                <input type="hidden" name="duty" value="{{ $duty->value }}">
 
-            <p class="mt-6 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                One gathering, one guest list. Keep the roster tidy and the memories loud.
-            </p>
-        </section>
+                                <button
+                                    type="submit"
+                                    @class([
+                                        'glass-soft flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold transition hover:text-violet-700 dark:hover:text-violet-200',
+                                        'text-violet-800 ring-1 ring-violet-500/40 dark:text-violet-100' => $isActive,
+                                        'text-slate-800 dark:text-slate-200' => ! $isActive,
+                                    ])
+                                >
+                                    <span class="min-w-0 truncate">
+                                        {{ $isActive ? 'Acting as ' : '' }}{{ $user->dutyLabel($duty) }}
+                                    </span>
+                                    <span aria-hidden="true">{{ $isActive ? '✓' : '→' }}</span>
+                                </button>
+                            </form>
+                        @endforeach
+
+                        @if ($activeDuty !== null)
+                            <form method="POST" action="{{ route('duty.switch') }}">
+                                @csrf
+                                <input type="hidden" name="duty" value="{{ \App\Identity\Entities\Duty::DEFAULT_VALUE }}">
+
+                                <button type="submit" class="link px-1 text-left text-xs font-semibold">
+                                    Return to default view
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </section>
+            @endif
+
+            <section class="glass animate-rise p-6">
+                <p class="label">Quick links</p>
+
+                <div class="mt-4 flex flex-col gap-2.5">
+                    @if ($user->activeCanManageParticipants())
+                        <a href="{{ route('participants.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Participants</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+
+                    @if ($user->activeCanViewTreasury())
+                        <a href="{{ route('treasury.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Treasury</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+
+                    @if ($user->activeCanAccessOperations())
+                        <a href="{{ route('operations.activities.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Operations</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+
+                    @if ($user->activeCanViewAdmin())
+                        <a href="{{ route('users.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Users</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                        <a href="{{ route('batches.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Batches</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+                </div>
+
+                <p class="mt-6 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    One gathering, one guest list. Keep the roster tidy and the memories loud.
+                </p>
+            </section>
+        </div>
     </div>
 </x-layouts.app>

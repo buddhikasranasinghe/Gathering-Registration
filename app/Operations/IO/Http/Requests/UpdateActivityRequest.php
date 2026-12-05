@@ -12,7 +12,7 @@ class UpdateActivityRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->canManageOperations() ?? false;
+        return $this->user()?->activeCanManageOperations() ?? false;
     }
 
     protected function prepareForValidation(): void

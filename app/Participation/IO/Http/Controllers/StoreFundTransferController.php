@@ -22,7 +22,7 @@ class StoreFundTransferController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if ($user->isBatchScoped() && $user->batch_id !== $batch->getKey()) {
+        if ($user->activeIsBatchScoped() && $user->batch_id !== $batch->getKey()) {
             abort(404);
         }
 

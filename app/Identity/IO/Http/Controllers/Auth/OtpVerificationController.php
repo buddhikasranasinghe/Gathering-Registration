@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\IO\Http\Controllers\Auth;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Identity\Exceptions\AccountNotFoundException;
 use App\Identity\Exceptions\OtpCooldownException;
@@ -69,7 +70,7 @@ class OtpVerificationController extends Controller
 
         $this->signIn($request, $user);
 
-        return redirect()->intended(route('home'));
+        return redirect()->route('home');
     }
 
     /**
@@ -97,6 +98,7 @@ class OtpVerificationController extends Controller
         Auth::login($user);
 
         $request->session()->regenerate();
+        $request->session()->put('active_duty', Duty::DEFAULT_VALUE);
         OtpSession::forget($request->session());
     }
 

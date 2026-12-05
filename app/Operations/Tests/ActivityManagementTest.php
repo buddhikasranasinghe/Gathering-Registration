@@ -147,23 +147,23 @@ final class ActivityManagementTest extends TestCase
     }
 
     #[Test]
-    public function when_an_unassigned_user_opens_an_activity_then_the_request_is_forbidden(): void
+    public function when_an_unassigned_user_opens_an_activity_then_they_are_sent_home(): void
     {
         $activity = Activity::factory()->create();
 
         $response = $this->actingAs(User::factory()->create())
             ->get(route('operations.activities.show', $activity));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('home'));
     }
 
     #[Test]
-    public function when_a_user_without_operations_access_opens_the_list_then_the_request_is_forbidden(): void
+    public function when_a_user_without_operations_access_opens_the_list_then_they_are_sent_home(): void
     {
         $response = $this->actingAs(User::factory()->create())
             ->get(route('operations.activities.index'));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('home'));
     }
 
     #[Test]
