@@ -6,12 +6,15 @@ namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
+use App\Identity\Entities\UserRole;
 use App\Operations\Services\ActivityFundsService;
 use App\Participation\Services\FundTransferService;
 use App\Participation\Services\RefundReserveService;
 use App\Participation\Services\TreasuryPageSections;
 use App\Participation\Services\TreasuryParticipantFilters;
 use App\Participation\Services\TreasuryReportService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -42,10 +45,21 @@ class TreasuryOverviewController extends Controller
         $viewFilters = $filters->fromRequest($request);
         $activityFunds = $funds->summary($report['totals']['collected'], $reserves->total());
         $handovers = $transfers->overview($report['batches']);
+        $batchTreasurers = User::query()
+            ->whereNotNull('batch_id')
+            ->where(function (Builder $query): void {
+                $query->where('role', UserRole::Admin->value)
+                    ->orWhereHas('roles', fn (Builder $roles) => $roles->where('name', UserRole::Admin->value));
+            })
+            ->orderBy('id')
+            ->get(['id', 'name', 'batch_id', 'role'])
+            ->groupBy('batch_id')
+            ->map(fn (Collection $users): ?string => $users->first()?->name);
 
         return view('treasury.index', [
             ...$report,
             'batches' => $handovers['batches'],
+            'batchTreasurers' => $batchTreasurers,
             'handovers' => $handovers,
             'funds' => $activityFunds,
             'settled' => $filters->paginate(

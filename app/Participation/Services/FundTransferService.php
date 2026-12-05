@@ -93,6 +93,7 @@ final class FundTransferService
     public function activities(): Collection
     {
         return Activity::query()
+            ->with('organisers:id,name')
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name']);
@@ -350,7 +351,7 @@ final class FundTransferService
      * Add handover columns to the global batch breakdown and collect pending handovers.
      *
      * @param  SupportCollection<int, array<string, mixed>>  $batchRows
-     * @return array{batches: SupportCollection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float, reserve: float, usableInHand: float, withMain: float, usableWithMain: float, withOrganisers: float, usableWithOrganisers: float, returned: float}, pending: Collection<int, FundTransfer>, incoming: Collection<int, FundTransfer>, outgoing: Collection<int, FundTransfer>, history: Collection<int, FundTransfer>}
+     * @return array{batches: SupportCollection<int, array<string, mixed>>, totals: array{handedOver: float, pending: float, inHand: float, reserve: float, usableInHand: float, withMain: float, usableWithMain: float, withOrganisers: float, usableWithOrganisers: float, pendingToMain: float, toBeCollected: float, returned: float, receivedByMain: float, receivedFromBatches: float, sentFromMain: float}, pending: Collection<int, FundTransfer>, pendingToMain: SupportCollection<int, FundTransfer>, incoming: Collection<int, FundTransfer>, outgoing: Collection<int, FundTransfer>, history: Collection<int, FundTransfer>, receivedByBatch: SupportCollection<int, float>, organiserCashByActivity: SupportCollection<int, float>}
      */
     public function overview(SupportCollection $batchRows): array
     {
@@ -381,32 +382,50 @@ final class FundTransferService
             ->values();
 
         $withMain = $this->mainBalanceInHand($transfers);
-        $withOrganisers = $this->organiserCashHeld($transfers);
+        $organiserCashByActivity = $this->organiserCashByActivity($transfers);
+        $withOrganisers = round((float) $organiserCashByActivity->sum(), 2);
         $mainReserve = $this->reserves->forMain();
         $organiserReserve = $this->reserves->forOrganisers();
-        $receivedByMain = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainInflows());
+        $pendingToMain = $this->pendingTransfers()
+            ->filter(fn (FundTransfer $transfer): bool => $this->matches($transfer->direction, FundTransferDirection::mainInflows()))
+            ->values();
+        $pendingToMainAmount = round((float) $pendingToMain->sum('amount'), 2);
+        $receivedByMain = $this->sumStatuses($transfers, FundTransferStatus::countedInBalances(), FundTransferDirection::mainInflows());
+        $receivedFromBatches = $this->sum($transfers, FundTransferStatus::Confirmed, [FundTransferDirection::BatchToMain]);
+        $receivedByBatch = $transfers
+            ->where('direction', FundTransferDirection::BatchToMain)
+            ->where('status', FundTransferStatus::Confirmed)
+            ->groupBy('batch_id')
+            ->map(fn (SupportCollection $rows): float => round((float) $rows->sum('amount'), 2));
         $sentFromMain = $this->sum($transfers, FundTransferStatus::Confirmed, FundTransferDirection::mainOutflows());
+        $inHand = round((float) $batches->sum('inHand'), 2);
 
         return [
             'batches' => $batches,
             'totals' => [
                 'handedOver' => round((float) $batches->sum('handedOver'), 2),
                 'pending' => round((float) $batches->sum('pendingHandover'), 2),
-                'inHand' => round((float) $batches->sum('inHand'), 2),
+                'inHand' => $inHand,
                 'reserve' => $this->reserves->total(),
                 'usableInHand' => round((float) $batches->sum('usableInHand'), 2),
                 'withMain' => $withMain,
                 'usableWithMain' => round(max(0.0, $withMain - $mainReserve), 2),
                 'withOrganisers' => $withOrganisers,
                 'usableWithOrganisers' => round(max(0.0, $withOrganisers - $organiserReserve), 2),
+                'pendingToMain' => $pendingToMainAmount,
+                'toBeCollected' => round($inHand + $withOrganisers + $pendingToMainAmount, 2),
                 'returned' => $this->returnedTotal($transfers),
                 'receivedByMain' => $receivedByMain,
+                'receivedFromBatches' => $receivedFromBatches,
                 'sentFromMain' => $sentFromMain,
             ],
             'pending' => $this->pendingTransfers(),
+            'pendingToMain' => $pendingToMain,
             'incoming' => $this->transfersFor(FundTransferDirection::mainInflows()),
             'outgoing' => $this->transfersFor(FundTransferDirection::mainOutflows()),
             'history' => $this->allTransfers(),
+            'receivedByBatch' => $receivedByBatch,
+            'organiserCashByActivity' => $organiserCashByActivity,
         ];
     }
 
@@ -752,29 +771,28 @@ final class FundTransferService
 
     /**
      * @param  Collection<int, FundTransfer>  $transfers
+     * @return SupportCollection<int, float>
      */
-    private function organiserCashHeld(Collection $transfers): float
+    private function organiserCashByActivity(Collection $transfers): SupportCollection
     {
         $activityIds = $transfers->pluck('activity_id')->filter()->unique();
         $activities = Activity::query()
             ->whereIn('id', $activityIds)
+            ->whereNotNull('completed_at')
             ->withSum('expenses', 'amount')
-            ->get(['id'])
-            ->keyBy('id');
+            ->get(['id']);
 
-        $held = 0.0;
+        return $activities
+            ->mapWithKeys(function (Activity $activity) use ($transfers): array {
+                $activityTransfers = $transfers->where('activity_id', $activity->getKey());
+                $statuses = FundTransferStatus::countedInBalances();
+                $received = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserInflows());
+                $returned = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserOutflows());
+                $spent = (float) ($activity->getAttribute('expenses_sum_amount') ?? 0);
 
-        foreach ($activityIds as $activityId) {
-            $activityTransfers = $transfers->where('activity_id', $activityId);
-            $statuses = FundTransferStatus::countedInBalances();
-            $received = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserInflows());
-            $returned = $this->sumStatuses($activityTransfers, $statuses, FundTransferDirection::organiserOutflows());
-            $spent = (float) ($activities->get($activityId)?->getAttribute('expenses_sum_amount') ?? 0);
-
-            $held += max(0.0, $received - $returned - $spent);
-        }
-
-        return round($held, 2);
+                return [$activity->getKey() => round(max(0.0, $received - $returned - $spent), 2)];
+            })
+            ->filter(fn (float $held): bool => $held > 0.0);
     }
 
     /**
