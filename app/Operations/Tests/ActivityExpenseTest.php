@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace App\Operations\Tests;
 
+use App\Foundation\Tests\Concerns\StoresDirectUploads;
 use App\Foundation\Tests\TestCase;
+use App\Foundation\Uploads\UploadPurpose;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
 use App\Participation\Entities\PaymentMethod;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 
 final class ActivityExpenseTest extends TestCase
 {
+    use StoresDirectUploads;
+
     #[Test]
     public function when_an_organiser_records_an_advance_then_the_payment_and_documents_are_saved(): void
     {
@@ -31,7 +34,8 @@ final class ActivityExpenseTest extends TestCase
                 'paid_at' => '2026-11-28',
                 'method' => PaymentMethod::BankTransfer->value,
                 'note' => 'First advance',
-                'documents' => [UploadedFile::fake()->create('slip.pdf', 120, 'application/pdf')],
+                'document_keys' => [$this->storeUploadedFile(UploadPurpose::ActivityDocument, 'slip.pdf', (string) $activity->id)],
+                'document_names' => ['slip.pdf'],
             ]);
 
         $response->assertRedirect(route('operations.activities.show', $activity));
@@ -43,6 +47,42 @@ final class ActivityExpenseTest extends TestCase
         $this->assertSame('Nimal Perera', $expense->recorded_by_name);
         $this->assertCount(1, $expense->documents);
         Storage::assertExists($expense->documents->first()->path);
+    }
+
+    #[Test]
+    public function when_an_organiser_attaches_several_documents_then_all_are_saved(): void
+    {
+        Storage::fake();
+        $organiser = User::factory()->create();
+        $activity = Activity::factory()->create();
+        $activity->organisers()->attach($organiser);
+
+        $response = $this->actingAs($organiser)
+            ->post(route('operations.activities.expenses.store', $activity), [
+                'amount' => 15000,
+                'kind' => ExpenseKind::Final->value,
+                'paid_at' => '2026-11-28',
+                'method' => PaymentMethod::Cash->value,
+                'document_keys' => [
+                    $this->storeUploadedFile(UploadPurpose::ActivityDocument, 'receipt.pdf', (string) $activity->id),
+                    $this->storeUploadedFile(UploadPurpose::ActivityDocument, 'receipt.png', (string) $activity->id),
+                ],
+                'document_names' => ['receipt.pdf', 'receipt.png'],
+            ]);
+
+        $response->assertRedirect(route('operations.activities.show', $activity));
+
+        $expense = ActivityExpense::query()->firstOrFail();
+
+        $this->assertCount(2, $expense->documents);
+        $this->assertEqualsCanonicalizing(
+            ['receipt.pdf', 'receipt.png'],
+            $expense->documents->pluck('original_name')->all(),
+        );
+
+        foreach ($expense->documents as $document) {
+            Storage::assertExists($document->path);
+        }
     }
 
     #[Test]

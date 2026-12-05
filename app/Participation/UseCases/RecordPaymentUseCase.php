@@ -19,7 +19,7 @@ final class RecordPaymentUseCase
      */
     public function handle(RecordPaymentRequest $request): Payment
     {
-        $slipPath = $request->slip !== null ? $this->slips->store($request->slip) : null;
+        $slipPath = $request->slipKey !== null ? $this->slips->storeFromKey($request->slipKey) : null;
 
         try {
             return DB::transaction(fn (): Payment => Payment::query()->create([

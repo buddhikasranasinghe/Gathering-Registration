@@ -11,7 +11,6 @@ use App\Operations\IO\Http\Requests\StoreActivityReturnRequest;
 use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Services\FundTransferService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\UploadedFile;
 
 class StoreActivityReturnController extends Controller
 {
@@ -23,15 +22,12 @@ class StoreActivityReturnController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        /** @var UploadedFile|null $receipt */
-        $receipt = $request->file('receipt');
-
         $transfers->createFromActivity($activity, $user, [
             'toUserId' => (int) $request->input('to_user_id'),
             'amount' => (float) $request->input('amount'),
             'method' => FundTransferMethod::from($request->string('method')->toString()),
             'reference' => $request->filled('reference') ? $request->string('reference')->toString() : null,
-            'receipt' => $receipt,
+            'receiptKey' => $request->filled('receipt_key') ? $request->string('receipt_key')->toString() : null,
             'note' => $request->filled('note') ? $request->string('note')->toString() : null,
             'handedOverAt' => $request->date('handed_over_at'),
         ]);

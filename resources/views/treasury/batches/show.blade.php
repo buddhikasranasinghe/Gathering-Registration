@@ -345,6 +345,7 @@
                         :recipients="$recipients"
                         :activities="$activities"
                         :available="$handovers['usableInHand']"
+                        :upload-url="route('treasury.receipts.upload-url')"
                         id-prefix="batch-send"
                         empty-message="There are no recipients available yet. Assign an organiser or add a Main Treasurer first."
                     />

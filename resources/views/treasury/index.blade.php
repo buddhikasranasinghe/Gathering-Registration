@@ -514,6 +514,7 @@
                         :recipients="$mainRecipients"
                         :activities="$activities"
                         :available="$handovers['totals']['usableWithMain']"
+                        :upload-url="route('treasury.receipts.upload-url')"
                         id-prefix="main-send"
                         submit-label="Send money"
                         :activity-first="true"

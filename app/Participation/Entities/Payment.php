@@ -32,7 +32,7 @@ class Payment extends Model
 
     public const SLIP_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.heif';
 
-    public const SLIP_MIMES = 'pdf,jpg,jpeg,png,heic,heif';
+    public const SLIP_MAX_BYTES = 5 * 1024 * 1024;
 
     protected $casts = [
         'amount' => 'decimal:2',

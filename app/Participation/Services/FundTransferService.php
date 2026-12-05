@@ -17,7 +17,6 @@ use App\Participation\Entities\Payment;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -99,7 +98,7 @@ final class FundTransferService
     }
 
     /**
-     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receiptKey: ?string, note: ?string, handedOverAt: DateTimeInterface}  $data
      */
     public function create(Batch $batch, User $from, array $data): FundTransfer
     {
@@ -147,7 +146,7 @@ final class FundTransferService
     }
 
     /**
-     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     * @param  array{toUserId: int, activityId: ?int, amount: float, method: FundTransferMethod, reference: ?string, receiptKey: ?string, note: ?string, handedOverAt: DateTimeInterface}  $data
      */
     public function createFromMain(User $from, array $data): FundTransfer
     {
@@ -222,7 +221,7 @@ final class FundTransferService
     }
 
     /**
-     * @param  array{toUserId: int, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     * @param  array{toUserId: int, amount: float, method: FundTransferMethod, reference: ?string, receiptKey: ?string, note: ?string, handedOverAt: DateTimeInterface}  $data
      */
     public function createFromActivity(Activity $activity, User $from, array $data): FundTransfer
     {
@@ -809,13 +808,13 @@ final class FundTransferService
     }
 
     /**
-     * @param  array{batchId: ?int, activityId: ?int, direction: FundTransferDirection, from: User, to: User, amount: float, method: FundTransferMethod, reference: ?string, receipt: ?UploadedFile, note: ?string, handedOverAt: DateTimeInterface}  $data
+     * @param  array{batchId: ?int, activityId: ?int, direction: FundTransferDirection, from: User, to: User, amount: float, method: FundTransferMethod, reference: ?string, receiptKey: ?string, note: ?string, handedOverAt: DateTimeInterface}  $data
      */
     private function recordTransfer(array $data): FundTransfer
     {
-        $receiptPath = $data['receipt'] === null
+        $receiptPath = $data['receiptKey'] === null
             ? null
-            : $this->receipts->store($data['receipt']);
+            : $this->receipts->storeFromKey($data['receiptKey']);
 
         try {
             return FundTransfer::query()->create([

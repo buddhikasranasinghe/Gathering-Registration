@@ -397,7 +397,7 @@
 
             @if ($canManage)
                 <x-ui.glass-card title="Record a payment">
-                    <form method="POST" action="{{ route('participants.payments.store', $participant) }}" enctype="multipart/form-data" class="space-y-3.5">
+                    <form method="POST" action="{{ route('participants.payments.store', $participant) }}" class="space-y-3.5">
                         @csrf
 
                         <div>
@@ -419,20 +419,20 @@
                             <input id="paid_at" name="paid_at" type="date" required value="{{ old('paid_at', now()->toDateString()) }}" class="field mt-1.5">
                         </div>
 
-                        <div>
-                            <label for="slip" class="label">Payment slip (optional)</label>
-                            <input
-                                id="slip"
-                                name="slip"
-                                type="file"
-                                accept="{{ \App\Participation\Entities\Payment::SLIP_ACCEPT }}"
-                                data-file-summary="slip-file-summary"
-                                data-max-bytes="{{ 5 * 1024 * 1024 }}"
-                                class="field mt-1.5"
-                            >
-                            <p id="slip-file-summary" hidden class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400" role="status" aria-live="polite"></p>
-                            <p class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">JPG, PNG, HEIC, HEIF, or PDF up to 5 MB.</p>
-                        </div>
+                        <x-ui.file-upload
+                            id="slip"
+                            name="slip_key"
+                            label="Payment slip (optional)"
+                            accept="{{ \App\Participation\Entities\Payment::SLIP_ACCEPT }}"
+                            :max-bytes="\App\Participation\Entities\Payment::SLIP_MAX_BYTES"
+                            :upload-url="route('payments.slips.upload-url')"
+                            :value="old('slip_key')"
+                            help="JPG, PNG, HEIC, HEIF, or PDF up to 5 MB."
+                        />
+
+                        @error('slip_key')
+                            <p class="text-xs font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                        @enderror
 
                         <x-ui.button type="submit" class="w-full">Record payment</x-ui.button>
                     </form>

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Participation\Tests;
 
+use App\Foundation\Tests\Concerns\StoresDirectUploads;
 use App\Foundation\Tests\TestCase;
+use App\Foundation\Uploads\UploadPurpose;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
@@ -14,12 +16,14 @@ use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 
 final class FundTransferReceiptTest extends TestCase
 {
+    use StoresDirectUploads;
+
     #[Test]
     public function test_batch_treasurer_stores_a_bank_transfer_receipt(): void
     {
@@ -27,13 +31,11 @@ final class FundTransferReceiptTest extends TestCase
 
         [$batch, $treasurer] = $this->batchWithCollection(5000);
         $recipient = User::factory()->mainTreasurer()->create();
-        $receipt = UploadedFile::fake()->create('receipt.pdf', 64, 'application/pdf');
-
         $response = $this->actingAs($treasurer)->post(
             route('fund-transfers.store', $batch),
             $this->payload($recipient->id, 1000, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => $this->storeUploadedFile(UploadPurpose::FundTransferReceipt, 'receipt.pdf'),
             ]),
         );
 
@@ -60,13 +62,11 @@ final class FundTransferReceiptTest extends TestCase
         $this->seedMainFunds($mainTreasurer, 5000);
         $batch = Batch::factory()->create();
         $batchTreasurer = User::factory()->admin()->create(['batch_id' => $batch->id]);
-        $receipt = UploadedFile::fake()->create('receipt.jpg', 64, 'image/jpeg');
-
         $response = $this->actingAs($mainTreasurer)->post(
             route('fund-transfers.main.store'),
             $this->payload($batchTreasurer->id, 1500, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => $this->storeUploadedFile(UploadPurpose::FundTransferReceipt, 'receipt.jpg'),
             ]),
         );
 
@@ -92,13 +92,11 @@ final class FundTransferReceiptTest extends TestCase
         $activity->organisers()->attach($organiser);
         $this->receiveMoney($activity, $organiser, 3000);
         $mainTreasurer = User::factory()->mainTreasurer()->create();
-        $receipt = UploadedFile::fake()->create('receipt.png', 64, 'image/png');
-
         $response = $this->actingAs($organiser)->post(
             route('operations.activities.returns.store', $activity),
             $this->payload($mainTreasurer->id, 1000, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => $this->storeUploadedFile(UploadPurpose::FundTransferReceipt, 'receipt.png'),
             ]),
         );
 
@@ -145,19 +143,18 @@ final class FundTransferReceiptTest extends TestCase
 
         [$batch, $treasurer] = $this->batchWithCollection(5000);
         $recipient = User::factory()->mainTreasurer()->create();
-        $receipt = UploadedFile::fake()->create('receipt.gif', 64, 'image/gif');
 
         $response = $this->actingAs($treasurer)->post(
             route('fund-transfers.store', $batch),
             $this->payload($recipient->id, 1000, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => 'fund-transfer-receipts/incoming/'.Str::uuid().'.gif',
             ]),
         );
 
         $response->assertRedirect();
         $response->assertSessionHasErrors([
-            'receipt' => 'The receipt field must be a file of type: pdf, jpg, jpeg, png, heic, heif.',
+            'receipt_key' => 'The receipt could not be found. Please choose the file again.',
         ]);
         $this->assertSame(0, FundTransfer::query()->count());
         Storage::disk()->assertEmpty();
@@ -170,22 +167,24 @@ final class FundTransferReceiptTest extends TestCase
 
         [$batch, $treasurer] = $this->batchWithCollection(5000);
         $recipient = User::factory()->mainTreasurer()->create();
-        $receipt = UploadedFile::fake()->create('receipt.pdf', 5121, 'application/pdf');
+        $key = 'fund-transfer-receipts/incoming/'.Str::uuid().'.pdf';
+
+        Storage::disk()->put($key, str_repeat('x', 5 * 1024 * 1024 + 1));
 
         $response = $this->actingAs($treasurer)->post(
             route('fund-transfers.store', $batch),
             $this->payload($recipient->id, 1000, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => $key,
             ]),
         );
 
         $response->assertRedirect();
         $response->assertSessionHasErrors([
-            'receipt' => 'The receipt field must not be greater than 5120 kilobytes.',
+            'receipt_key' => 'The receipt must be 5 MB or smaller.',
         ]);
         $this->assertSame(0, FundTransfer::query()->count());
-        Storage::disk()->assertEmpty();
+        $this->assertSame([], Storage::disk()->files('fund-transfer-receipts'));
     }
 
     #[Test]
@@ -195,20 +194,19 @@ final class FundTransferReceiptTest extends TestCase
 
         [$batch, $treasurer] = $this->batchWithCollection(5000);
         $recipient = User::factory()->mainTreasurer()->create();
-        $receipt = UploadedFile::fake()->create('receipt.pdf', 64, 'application/pdf');
 
         $response = $this->actingAs($treasurer)->post(
             route('fund-transfers.store', $batch),
             $this->payload($recipient->id, 5000.01, [
                 'method' => FundTransferMethod::BankTransfer->value,
-                'receipt' => $receipt,
+                'receipt_key' => $this->storeUploadedFile(UploadPurpose::FundTransferReceipt, 'receipt.pdf'),
             ]),
         );
 
         $response->assertRedirect();
         $response->assertSessionHasErrors('amount');
         $this->assertSame(0, FundTransfer::query()->count());
-        Storage::disk()->assertEmpty();
+        $this->assertSame([], Storage::disk()->files('fund-transfer-receipts'));
     }
 
     #[Test]
@@ -324,6 +322,62 @@ final class FundTransferReceiptTest extends TestCase
         $response = $this->get(route('fund-transfers.receipt', $transfer));
 
         $response->assertRedirect(route('login'));
+    }
+
+    #[Test]
+    public function test_an_administrator_can_request_a_receipt_upload_url(): void
+    {
+        $this->fakeUploadDisk();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->postJson(
+            route('treasury.receipts.upload-url'),
+            ['filename' => 'receipt.pdf', 'size' => 1024],
+        );
+
+        $response->assertOk();
+        $response->assertJsonStructure(['key', 'url', 'headers']);
+        $this->assertStringStartsWith('fund-transfer-receipts/incoming/', (string) $response->json('key'));
+    }
+
+    #[Test]
+    public function test_an_activity_organiser_can_request_a_return_receipt_upload_url(): void
+    {
+        $this->fakeUploadDisk();
+        $organiser = User::factory()->create();
+        $activity = Activity::factory()->create();
+        $activity->organisers()->attach($organiser);
+
+        $this->actingAs($organiser)
+            ->postJson(
+                route('operations.activities.returns.upload-url', $activity),
+                ['filename' => 'receipt.pdf', 'size' => 1024],
+            )
+            ->assertOk()
+            ->assertJsonStructure(['key', 'url', 'headers']);
+    }
+
+    #[Test]
+    public function test_a_participant_cannot_request_a_receipt_upload_url(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->create())
+            ->postJson(route('treasury.receipts.upload-url'), ['filename' => 'receipt.pdf', 'size' => 1024])
+            ->assertForbidden();
+    }
+
+    #[Test]
+    public function test_a_receipt_larger_than_five_megabytes_cannot_request_an_upload_url(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->postJson(route('treasury.receipts.upload-url'), [
+                'filename' => 'receipt.pdf',
+                'size' => 5 * 1024 * 1024 + 1,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('size');
     }
 
     /**

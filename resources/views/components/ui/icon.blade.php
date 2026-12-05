@@ -74,6 +74,29 @@
             <path d="M16.5 8 20 11.5m0 0-3.5 3.5M20 11.5h-8" />
             @break
 
+        @case('upload')
+            <path d="M12 15.5V4.5" />
+            <path d="m7.5 9 4.5-4.5L16.5 9" />
+            <path d="M4.5 14.5v3A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-3" />
+            @break
+
+        @case('image')
+            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+            <circle cx="9" cy="9.5" r="1.5" />
+            <path d="m4.5 17 4.5-4.5 3 3 3-2.5 4.5 4" />
+            @break
+
+        @case('file-text')
+            <path d="M6.5 3.5h7L18 8v12.5H6.5Z" />
+            <path d="M13.5 3.5V8H18" />
+            <path d="M9 12h6M9 15.5h6" />
+            @break
+
+        @case('trash')
+            <path d="M3.5 6.5h17M9 6.5V4.5h6v2M18.5 6.5l-1 14h-11l-1-14" />
+            <path d="M10 11v5M14 11v5" />
+            @break
+
         @default
             <circle cx="12" cy="12" r="9" />
     @endswitch

@@ -18,7 +18,11 @@ final class StoreActivityDocumentUseCase
      */
     public function handle(StoreActivityDocumentRequest $request): ActivityDocument
     {
-        $path = $this->storage->store($request->file);
+        $path = $this->storage->storeFromKey(
+            $request->file->key,
+            $request->activity->getKey(),
+            'file_key',
+        );
 
         try {
             return ActivityDocument::query()->create([
@@ -26,7 +30,7 @@ final class StoreActivityDocumentUseCase
                 'activity_expense_id' => $request->expenseId,
                 'path' => $path,
                 'disk' => config('filesystems.default'),
-                'original_name' => $request->file->getClientOriginalName(),
+                'original_name' => $request->file->name,
                 'uploaded_by' => $request->uploadedBy->getKey(),
                 'uploaded_by_name' => $request->uploadedBy->name,
             ]);

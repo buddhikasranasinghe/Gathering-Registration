@@ -4,6 +4,7 @@
     'updateRouteTemplate' => '#',
     'deleteRouteTemplate' => '#',
     'documentStoreRouteTemplate' => null,
+    'documentUploadUrl' => null,
     'showType' => false,
     'showNote' => false,
     'slipAccept' => '.pdf,.jpg,.jpeg,.png,.heic,.heif',
@@ -17,6 +18,7 @@
     $payments = collect($payments);
     $hasOldPayment = old('payment_id') !== null || old('expense_id') !== null;
     $hasSlipError = $errors->has('slip')
+        || $errors->has('slip_key')
         || $errors->has('file')
         || $errors->has('documents')
         || $errors->has('documents.*');
@@ -152,10 +154,11 @@
 </section>
 
 @if ($canManage)
-    <form id="payment-edit-form" data-payment-edit method="POST" enctype="multipart/form-data" class="hidden">
+    <form id="payment-edit-form" data-payment-edit method="POST" class="hidden">
         @csrf
         @method('PATCH')
         <input type="hidden" name="payment_id" value="">
+        <input id="edit-payment-slip-key" type="hidden" name="slip_key" value="">
         <input type="hidden" name="remove_slip" value="0" data-payment-remove-slip>
     </form>
 
@@ -165,7 +168,7 @@
     </form>
 
     @if ($documentStoreRouteTemplate)
-        <form id="payment-document-upload-form" data-payment-document-upload method="POST" enctype="multipart/form-data" class="hidden">
+        <form id="payment-document-upload-form" data-payment-document-upload method="POST" class="hidden">
             @csrf
             <input type="hidden" name="expense_id" value="">
         </form>
@@ -182,6 +185,7 @@
     aria-labelledby="payment-detail-title"
     data-update-route-template="{{ $updateRouteTemplate }}"
     data-document-upload-route-template="{{ $documentStoreRouteTemplate ?? '' }}"
+    data-document-upload-url="{{ $documentUploadUrl ?? '' }}"
     class="dialog w-[min(40rem,calc(100vw-2rem))] max-h-[88vh]"
 >
     <div class="flex max-h-[88vh] flex-col">
@@ -372,14 +376,18 @@
 
                         @if ($documentStoreRouteTemplate === null)
                             <div data-payment-slip-upload hidden class="space-y-3 rounded-xl border border-slate-300/50 bg-white/45 p-3.5 dark:border-white/10 dark:bg-white/5">
-                                <div>
-                                    <label for="edit-payment-slip" class="label">Choose payment slip</label>
-                                    <input id="edit-payment-slip" name="slip" form="payment-edit-form" type="file" accept="{{ $slipAccept }}" class="field mt-1.5">
-                                </div>
+                                <x-ui.file-upload
+                                    id="edit-payment-slip"
+                                    name="slip_key"
+                                    label="Choose payment slip"
+                                    :accept="$slipAccept"
+                                    :max-bytes="\App\Participation\Entities\Payment::SLIP_MAX_BYTES"
+                                    :upload-url="route('payments.slips.upload-url')"
+                                    key-input="edit-payment-slip-key"
+                                    :help="$slipHelp"
+                                />
 
-                                <p class="text-xs text-slate-500 dark:text-slate-400">{{ $slipHelp }}</p>
                                 <p class="text-xs font-medium text-amber-700 dark:text-amber-300" data-payment-slip-pending-removal hidden>The current slip will be removed when you save.</p>
-                                <p class="text-xs font-medium text-violet-700 dark:text-violet-300" data-payment-slip-selected hidden></p>
                                 <button type="button" data-payment-slip-keep hidden class="link text-xs">Keep current slip</button>
                             </div>
                         @endif
@@ -387,20 +395,18 @@
 
                     @if ($documentStoreRouteTemplate)
                         <div data-payment-document-upload hidden class="space-y-3 rounded-xl border border-slate-300/50 bg-white/45 p-3.5 dark:border-white/10 dark:bg-white/5">
-                            <div>
-                                <label for="edit-payment-documents" class="label">Add a document</label>
-                                <input
-                                    id="edit-payment-documents"
-                                    name="file"
-                                    form="payment-document-upload-form"
-                                    type="file"
-                                    accept="{{ $slipAccept }}"
-                                    class="field mt-1.5"
-                                >
-                            </div>
+                            <x-ui.file-upload
+                                id="edit-payment-documents"
+                                name="file_key"
+                                name-field="file_name"
+                                form="payment-document-upload-form"
+                                label="Add a document"
+                                :accept="$slipAccept"
+                                :max-bytes="5 * 1024 * 1024"
+                                :upload-url="$documentUploadUrl"
+                                :help="$slipHelp"
+                            />
 
-                            <p class="text-xs text-slate-500 dark:text-slate-400">{{ $slipHelp }}</p>
-                            <p class="text-xs font-medium text-violet-700 dark:text-violet-300" data-payment-document-selected hidden></p>
                             <x-ui.button type="submit" form="payment-document-upload-form" variant="secondary" size="sm">Upload document</x-ui.button>
                         </div>
                     @endif
