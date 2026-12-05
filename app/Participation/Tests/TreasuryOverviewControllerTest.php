@@ -35,7 +35,7 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeText('Action required');
-        $response->assertSeeText('Cash position');
+        $response->assertDontSeeText('Cash position');
         $response->assertSeeText('4,000.00');
         $response->assertDontSeeText('Batch snapshot');
         $response->assertDontSeeText('Batch breakdown');
@@ -254,8 +254,10 @@ final class TreasuryOverviewControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeText('Action required');
-        $response->assertSeeText('All recorded payments');
+        $response->assertSeeText('Received from batch treasurers');
+        $response->assertSeeText('With batches and completed activities');
         $response->assertSeeText('Still to be collected from confirmed attendees');
+        $response->assertSeeText('Paid by organisers for activities');
         $response->assertSeeText('Kept aside, not usable');
         $response->assertDontSeeText('Needs attention');
         $response->assertViewHas('section', 'overview');
@@ -380,5 +382,90 @@ final class TreasuryOverviewControllerTest extends TestCase
         $response->assertDontSeeText('Thirty Owed');
         $response->assertViewHas('attention', fn ($rows): bool => $rows->count() === 1
             && $rows->first()['name'] === 'Forty Owed');
+    }
+
+    #[Test]
+    public function test_overview_metrics_exclude_tentative_and_split_collection_holders(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create(['name' => 'Forty']);
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $batchTreasurer = User::factory()->create(['role' => UserRole::Admin, 'batch_id' => $batch->id]);
+
+        $confirmed = Participant::factory()->create([
+            'batch_id' => $batch->id,
+            'name' => 'Confirmed Person',
+            'attendance_status' => AttendanceStatus::Attending,
+        ]);
+        $tentative = Participant::factory()->create([
+            'batch_id' => $batch->id,
+            'name' => 'Tentative Person',
+            'attendance_status' => AttendanceStatus::Tentative,
+        ]);
+
+        Payment::factory()->for($confirmed)->create(['amount' => '4000.00', 'recorded_by' => $batchTreasurer->id]);
+        Payment::factory()->for($tentative)->create(['amount' => '1000.00', 'recorded_by' => $batchTreasurer->id]);
+
+        FundTransfer::factory()->for($batch)->for($batchTreasurer, 'fromUser')->create([
+            'direction' => FundTransferDirection::BatchToMain,
+            'to_user_id' => $mainTreasurer->id,
+            'amount' => '1000.00',
+            'status' => FundTransferStatus::Confirmed,
+        ]);
+
+        $activity = Activity::factory()->create(['name' => 'Dinner', 'budget_amount' => '500.00']);
+        ActivityExpense::factory()->for($activity)->create(['amount' => '250.00']);
+
+        $response = $this->actingAs($mainTreasurer)->get(route('treasury.index', ['section' => 'overview']));
+
+        $response->assertOk();
+        $response->assertViewHas('totals', fn (array $totals): bool => $totals['expected'] === 4000.0
+            && $totals['collected'] === 5000.0
+            && $totals['remaining'] === 0.0
+            && $totals['refundable'] === 1000.0
+            && $totals['confirmed'] === 1
+            && $totals['participants'] === 2);
+        $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['receivedFromBatches'] === 1000.0
+            && $handovers['totals']['toBeCollected'] === 4000.0);
+        $response->assertViewHas('funds', fn (array $funds): bool => $funds['totals']['paidToActivities'] === 250.0);
+        $response->assertSeeText('Across 1 confirmed households');
+    }
+
+    #[Test]
+    public function test_to_be_collected_includes_only_completed_activity_unspent_cash(): void
+    {
+        config()->set('tickets.price_per_person', 0);
+
+        $batch = Batch::factory()->create();
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+        $organiser = User::factory()->create();
+
+        $completed = Activity::factory()->completed()->create(['name' => 'DJ', 'budget_amount' => '30000.00']);
+        $completed->organisers()->attach($organiser);
+        FundTransfer::factory()->for($completed, 'activity')->for($mainTreasurer, 'fromUser')->create([
+            'direction' => FundTransferDirection::MainToOrganiser,
+            'to_user_id' => $organiser->id,
+            'amount' => '30000.00',
+            'status' => FundTransferStatus::Confirmed,
+        ]);
+        ActivityExpense::factory()->for($completed)->create(['amount' => '25000.00', 'recorded_by' => $organiser->id]);
+
+        $ongoing = Activity::factory()->create(['name' => 'Lights', 'budget_amount' => '10000.00']);
+        $ongoing->organisers()->attach($organiser);
+        FundTransfer::factory()->for($ongoing, 'activity')->for($mainTreasurer, 'fromUser')->create([
+            'direction' => FundTransferDirection::MainToOrganiser,
+            'to_user_id' => $organiser->id,
+            'amount' => '10000.00',
+            'status' => FundTransferStatus::Confirmed,
+        ]);
+        ActivityExpense::factory()->for($ongoing)->create(['amount' => '2000.00', 'recorded_by' => $organiser->id]);
+
+        $response = $this->actingAs($mainTreasurer)->get(route('treasury.index', ['section' => 'overview']));
+
+        $response->assertOk();
+        $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['withOrganisers'] === 5000.0
+            && $handovers['totals']['toBeCollected'] === 5000.0);
+        $response->assertSeeText('With batches and completed activities');
     }
 }

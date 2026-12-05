@@ -15,8 +15,8 @@ final class TreasuryReportService
 
     /**
      * @return array{
-     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
-     *     batches: Collection<int, array{batchId: ?int, name: string, participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int}>,
+     *     totals: array{participants: int, confirmed: int, confirmedAttendees: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
+     *     batches: Collection<int, array{batchId: ?int, name: string, participants: int, confirmed: int, confirmedAttendees: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int}>,
      *     settled: Collection<int, array<string, mixed>>,
      *     attention: Collection<int, array<string, mixed>>
      * }
@@ -29,7 +29,7 @@ final class TreasuryReportService
     /**
      * @return array{
      *     batch: Batch,
-     *     totals: array{participants: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
+     *     totals: array{participants: int, confirmed: int, confirmedAttendees: int, expected: float, collected: float, remaining: float, refundable: float, refundDue: int, settled: int, needsAttention: int},
      *     rows: Collection<int, array<string, mixed>>,
      *     settled: Collection<int, array<string, mixed>>,
      *     attention: Collection<int, array<string, mixed>>
@@ -86,6 +86,8 @@ final class TreasuryReportService
 
         $totals = [
             'participants' => $rows->count(),
+            'confirmed' => $rows->filter(fn (array $row): bool => $row['confirmed'])->count(),
+            'confirmedAttendees' => (int) $rows->sum('confirmedAttendees'),
             'expected' => round((float) $rows->sum('expected'), 2),
             'collected' => round((float) $rows->sum('collected'), 2),
             'remaining' => round((float) $rows->sum('remaining'), 2),
@@ -144,6 +146,8 @@ final class TreasuryReportService
                     'batchId' => $isUnassigned ? null : $batch?->getKey(),
                     'name' => $isUnassigned ? 'Unassigned' : ($batch?->name ?? 'Unknown'),
                     'participants' => $groupRows->count(),
+                    'confirmed' => $groupRows->filter(fn (array $row): bool => $row['confirmed'])->count(),
+                    'confirmedAttendees' => (int) $groupRows->sum('confirmedAttendees'),
                     'expected' => round((float) $groupRows->sum('expected'), 2),
                     'collected' => round((float) $groupRows->sum('collected'), 2),
                     'remaining' => round((float) $groupRows->sum('remaining'), 2),
@@ -173,12 +177,14 @@ final class TreasuryReportService
             || $activeRelations->contains(fn (Participant $relation): bool => $relation->isAttending());
         $confirmedAttendeeCount = ($participant->isAttending() ? 1 : 0)
             + $activeRelations->filter(fn (Participant $relation): bool => $relation->isAttending())->count();
+        $confirmed = $hasConfirmedAttendee;
+
         $ticketAttendeeCount = is_array($activeTicket?->attendees) ? count($activeTicket->attendees) : 0;
         $ticketAttendeesStillConfirmed = $hasConfirmedAttendee
             && ($ticketAttendeeCount === 0 || $ticketAttendeeCount === $confirmedAttendeeCount);
 
         $ticketPrice = $ticketAttendeesStillConfirmed ? $activeTicket?->ticket_price : null;
-        $expected = $ticketPrice !== null
+        $calculatedExpected = $ticketPrice !== null
             ? round((float) $ticketPrice, 2)
             : round($this->prices->calculate($participant)['total'], 2);
 
@@ -189,6 +195,7 @@ final class TreasuryReportService
         }
 
         $collected = round($collected, 2);
+        $expected = $confirmed ? $calculatedExpected : 0.0;
         $remaining = round(max(0.0, $expected - $collected), 2);
         $refundable = round(max(0.0, $collected - $expected), 2);
 
@@ -196,6 +203,8 @@ final class TreasuryReportService
             'participant' => $participant,
             'name' => $participant->name,
             'batchName' => $participant->batch?->name ?? 'Unassigned',
+            'confirmed' => $confirmed,
+            'confirmedAttendees' => $confirmedAttendeeCount,
             'expected' => $expected,
             'collected' => $collected,
             'remaining' => $remaining,

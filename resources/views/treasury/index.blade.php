@@ -73,24 +73,36 @@
                 @endif
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
                 <x-ui.stat-card
                     label="Expected"
                     :value="number_format($totals['expected'], 2)"
                     tone="violet"
-                    hint="Across {{ $totals['participants'] }} households"
+                    hint="Across {{ $totals['confirmed'] }} confirmed households"
                 />
                 <x-ui.stat-card
                     label="Collected"
-                    :value="number_format($totals['collected'], 2)"
+                    :value="number_format($handovers['totals']['receivedFromBatches'], 2)"
                     tone="emerald"
-                    hint="All recorded payments"
+                    hint="Received from batch treasurers"
+                />
+                <x-ui.stat-card
+                    label="To be collected"
+                    :value="number_format($handovers['totals']['toBeCollected'], 2)"
+                    tone="amber"
+                    hint="With batches and completed activities"
                 />
                 <x-ui.stat-card
                     label="Outstanding"
                     :value="number_format($totals['remaining'], 2)"
-                    tone="amber"
+                    tone="rose"
                     hint="Still to be collected from confirmed attendees"
+                />
+                <x-ui.stat-card
+                    label="Total expenses"
+                    :value="number_format($funds['totals']['paidToActivities'], 2)"
+                    tone="sky"
+                    hint="Paid by organisers for activities"
                 />
                 <x-ui.stat-card
                     label="Refundable"
@@ -100,83 +112,120 @@
                 />
             </div>
 
-            <div class="grid gap-4 lg:grid-cols-3">
+            @php
+                $actionItems = collect([
+                    [
+                        'show' => $pendingCount > 0,
+                        'label' => 'Pending handovers',
+                        'detail' => 'Waiting for confirmation',
+                        'count' => $pendingCount,
+                        'countLabel' => $pendingCount === 1 ? 'to review' : 'to review',
+                        'url' => route('treasury.index', ['section' => 'handovers']),
+                        'icon' => 'treasury',
+                        'tone' => 'amber',
+                    ],
+                    [
+                        'show' => $totals['needsAttention'] > 0,
+                        'label' => 'Participants owing',
+                        'detail' => 'Still need to settle payment',
+                        'count' => $totals['needsAttention'],
+                        'countLabel' => $totals['needsAttention'] === 1 ? 'to follow up' : 'to follow up',
+                        'url' => route('treasury.index', ['section' => 'participants', 'tab' => 'attention']),
+                        'icon' => 'participants',
+                        'tone' => 'rose',
+                    ],
+                    [
+                        'show' => $overBudgetCount > 0,
+                        'label' => 'Over-budget activities',
+                        'detail' => 'Spending exceeded the budget',
+                        'count' => $overBudgetCount,
+                        'countLabel' => $overBudgetCount === 1 ? 'to review' : 'to review',
+                        'url' => route('treasury.index', ['section' => 'activity']),
+                        'icon' => 'operations',
+                        'tone' => 'sky',
+                    ],
+                    [
+                        'show' => $cashWithBatches > 0,
+                        'label' => 'Negative batch balance',
+                        'detail' => 'Batch cash in hand is negative',
+                        'count' => $cashWithBatches,
+                        'countLabel' => $cashWithBatches === 1 ? 'batch to check' : 'batches to check',
+                        'url' => route('treasury.index', ['section' => 'batches']),
+                        'icon' => 'batches',
+                        'tone' => 'rose',
+                    ],
+                ])->where('show', true)->values();
+
+                $actionTones = [
+                    'amber' => [
+                        'tile' => 'border-amber-500/20 bg-amber-500/[0.06] hover:border-amber-500/40 hover:bg-amber-500/[0.1] dark:border-amber-400/15 dark:bg-amber-400/[0.05] dark:hover:border-amber-400/30 dark:hover:bg-amber-400/[0.09]',
+                        'icon' => 'bg-amber-500/15 text-amber-700 ring-amber-500/20 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/20',
+                        'count' => 'text-amber-800 dark:text-amber-200',
+                    ],
+                    'rose' => [
+                        'tile' => 'border-rose-500/20 bg-rose-500/[0.06] hover:border-rose-500/40 hover:bg-rose-500/[0.1] dark:border-rose-400/15 dark:bg-rose-400/[0.05] dark:hover:border-rose-400/30 dark:hover:bg-rose-400/[0.09]',
+                        'icon' => 'bg-rose-500/15 text-rose-700 ring-rose-500/20 dark:bg-rose-400/15 dark:text-rose-300 dark:ring-rose-400/20',
+                        'count' => 'text-rose-800 dark:text-rose-200',
+                    ],
+                    'sky' => [
+                        'tile' => 'border-sky-500/20 bg-sky-500/[0.06] hover:border-sky-500/40 hover:bg-sky-500/[0.1] dark:border-sky-400/15 dark:bg-sky-400/[0.05] dark:hover:border-sky-400/30 dark:hover:bg-sky-400/[0.09]',
+                        'icon' => 'bg-sky-500/15 text-sky-700 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/20',
+                        'count' => 'text-sky-800 dark:text-sky-200',
+                    ],
+                ];
+            @endphp
+
+            <div class="grid gap-4">
                 <x-ui.glass-card
                     title="Action required"
                     subtitle="Start here to clear today's follow-ups."
                 >
-                    <ul class="space-y-3 text-sm">
-                        <li class="flex items-start justify-between gap-3">
-                            <span class="text-slate-600 dark:text-slate-300">Pending handovers to review</span>
-                            <a href="{{ route('treasury.index', ['section' => 'handovers']) }}" class="link whitespace-nowrap text-xs">
-                                {{ $pendingCount }} to review &rarr;
-                            </a>
-                        </li>
-                        <li class="flex items-start justify-between gap-3">
-                            <span class="text-slate-600 dark:text-slate-300">Participants still owing money</span>
-                            <a href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'attention']) }}" class="link whitespace-nowrap text-xs">
-                                {{ $totals['needsAttention'] }} to follow up &rarr;
-                            </a>
-                        </li>
-                        @if ($totals['refundDue'] > 0)
-                            <li class="flex items-start justify-between gap-3">
-                                <span class="text-slate-600 dark:text-slate-300">Refunds to review</span>
-                                <a href="{{ route('treasury.index', ['section' => 'participants', 'tab' => 'settled']) }}" class="link whitespace-nowrap text-xs">
-                                    {{ $totals['refundDue'] }} to review &rarr;
-                                </a>
-                            </li>
-                        @endif
-                        <li class="flex items-start justify-between gap-3">
-                            <span class="text-slate-600 dark:text-slate-300">Activity budgets over budget</span>
-                            <a href="{{ route('treasury.index', ['section' => 'activity']) }}" class="link whitespace-nowrap text-xs">
-                                {{ $overBudgetCount }} to review &rarr;
-                            </a>
-                        </li>
-                        @if ($cashWithBatches > 0)
-                            <li class="flex items-start justify-between gap-3">
-                                <span class="text-slate-600 dark:text-slate-300">Batches with a negative balance in hand</span>
-                                <a href="{{ route('treasury.index', ['section' => 'batches']) }}" class="link whitespace-nowrap text-xs">
-                                    {{ $cashWithBatches }} to check &rarr;
-                                </a>
-                            </li>
-                        @endif
-                    </ul>
-                </x-ui.glass-card>
+                    @if ($actionItems->isEmpty())
+                        <div class="flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-4 dark:border-emerald-400/15 dark:bg-emerald-400/[0.05]">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300 dark:ring-emerald-400/20">
+                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M20 6 9 17l-5-5" />
+                                </svg>
+                            </span>
+                            <div>
+                                <p class="text-sm font-semibold text-emerald-900 dark:text-emerald-100">All clear</p>
+                                <p class="text-sm text-emerald-800/80 dark:text-emerald-200/70">Nothing needs attention right now.</p>
+                            </div>
+                        </div>
+                    @else
+                        <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+                            @foreach ($actionItems as $item)
+                                @php
+                                    $tone = $actionTones[$item['tone']] ?? $actionTones['amber'];
+                                @endphp
 
-                <x-ui.glass-card
-                    title="Cash position"
-                    subtitle="Where the collected money is right now."
-                    class="lg:col-span-2"
-                >
-                    <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Collected</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($totals['collected'], 2) }}</dd>
+                                <a
+                                    href="{{ $item['url'] }}"
+                                    class="group flex items-center gap-4 rounded-2xl border p-4 transition duration-200 {{ $tone['tile'] }}"
+                                >
+                                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 {{ $tone['icon'] }}">
+                                        <x-ui.icon :name="$item['icon']" class="h-5 w-5" />
+                                    </span>
+
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-sm font-semibold text-slate-900 dark:text-white">
+                                            {{ $item['label'] }}
+                                        </p>
+                                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                            {{ $item['detail'] }}
+                                        </p>
+                                        <p class="mt-2 text-xs font-semibold {{ $tone['count'] }}">
+                                            <span class="tabular-nums">{{ $item['count'] }}</span> {{ $item['countLabel'] }}
+                                        </p>
+                                    </div>
+
+                                    <svg class="h-4 w-4 shrink-0 text-slate-400 transition duration-200 group-hover:translate-x-0.5 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="m9 18 6-6-6-6" />
+                                    </svg>
+                                </a>
+                            @endforeach
                         </div>
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Reserved for refund</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-rose-700 dark:text-rose-300">{{ number_format($totals['refundable'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Do not spend</p>
-                        </div>
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Handed over</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['totals']['handedOver'], 2) }}</dd>
-                        </div>
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">In hand</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($handovers['totals']['inHand'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ number_format($handovers['totals']['usableInHand'], 2) }} usable by batches</p>
-                        </div>
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Paid to activities</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($funds['totals']['paidToActivities'], 2) }}</dd>
-                        </div>
-                        <div class="glass-soft p-4">
-                            <dt class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">After activity payments</dt>
-                            <dd class="mt-1 font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($funds['totals']['cashBalance'], 2) }}</dd>
-                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Usable collections minus spending</p>
-                        </div>
-                    </dl>
+                    @endif
                 </x-ui.glass-card>
             </div>
         </section>
