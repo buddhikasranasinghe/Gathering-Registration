@@ -10,6 +10,7 @@ use App\Identity\IO\Http\Controllers\Auth\RegistrationController;
 use App\Identity\IO\Http\Controllers\CreateUserFromParticipantController;
 use App\Identity\IO\Http\Controllers\HomeController;
 use App\Identity\IO\Http\Controllers\ImpersonationController;
+use App\Identity\IO\Http\Controllers\SwitchDutyController;
 use App\Identity\IO\Http\Controllers\UserController;
 use App\Identity\IO\Http\Controllers\UserRoleController;
 use App\Operations\IO\Http\Controllers\ActivityController;
@@ -80,11 +81,12 @@ Route::get('/tickets/{ticket}/verify', VerifyTicketController::class)
 Route::middleware('auth')->group(function () {
     Route::get('/home', HomeController::class)->name('home');
     Route::post('/logout', LogoutController::class)->name('logout');
+    Route::post('/duty', SwitchDutyController::class)->name('duty.switch');
     Route::post('/impersonation/stop', [ImpersonationController::class, 'destroy'])
         ->name('impersonation.stop');
 });
 
-Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(function () {
+Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:participants'])->group(function () {
     Route::get('/participants', ParticipantController::class)->name('participants.index');
     Route::get('/participants/{participant}', ShowParticipantController::class)->name('participants.show');
     Route::post('/participants/{participant}/attendance', UpdateAttendanceController::class)->name('participants.attendance.update');
@@ -103,18 +105,21 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(func
     Route::get('/participants/{participant}/tickets/{ticket}/download', DownloadIssuedTicketController::class)->name('participants.tickets.download');
 });
 
-Route::middleware(['auth', 'role:super_admin|main_treasurer|admin'])->group(function () {
+Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:treasury'])->group(function () {
     Route::get('/treasury', TreasuryOverviewController::class)->name('treasury.index');
     Route::get('/treasury/batches/{batch}', TreasuryBatchController::class)->name('treasury.batches.show');
     Route::post('/treasury/receipts/upload-url', CreateFundTransferReceiptUploadUrlController::class)
         ->name('treasury.receipts.upload-url');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'duty.area:treasury'])->group(function () {
     Route::post('/treasury/batches/{batch}/fund-transfers', StoreFundTransferController::class)
         ->name('fund-transfers.store');
     Route::post('/treasury/fund-transfers', StoreMainFundTransferController::class)
         ->name('fund-transfers.main.store');
+});
+
+Route::middleware('auth')->group(function () {
     Route::post('/fund-transfers/{fundTransfer}/confirm', ConfirmFundTransferController::class)
         ->name('fund-transfers.confirm');
     Route::post('/fund-transfers/{fundTransfer}/reject', RejectFundTransferController::class)
@@ -125,7 +130,7 @@ Route::middleware('auth')->group(function () {
         ->name('fund-transfers.receipt');
 });
 
-Route::middleware('auth')->prefix('operations')->name('operations.')->group(function () {
+Route::middleware(['auth', 'duty.area:operations'])->prefix('operations')->name('operations.')->group(function () {
     Route::get('/', [ActivityController::class, 'index'])->name('activities.index');
     Route::get('/activities/create', [ActivityController::class, 'create'])->name('activities.create');
     Route::post('/activities', [ActivityController::class, 'store'])->name('activities.store');
@@ -149,7 +154,7 @@ Route::middleware('auth')->prefix('operations')->name('operations.')->group(func
     Route::get('/activities/{activity}/documents/{document}/download', DownloadActivityDocumentController::class)->name('activities.documents.download');
 });
 
-Route::middleware(['auth', 'role:super_admin'])->group(function () {
+Route::middleware(['auth', 'role:super_admin', 'duty.area:admin'])->group(function () {
     Route::get('/audit-log', AuditLogController::class)->name('audit.index');
     Route::resource('batches', BatchController::class)->except('show', 'destroy');
     Route::get('/users', UserController::class)->name('users.index');

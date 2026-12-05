@@ -35,10 +35,6 @@ final class UpdateUserRoleUseCase
                 throw new UserRoleChangeNotAllowedException('Choose at least one role.');
             }
 
-            if (in_array(UserRole::SuperAdmin, $roles, true) && count($roles) > 1) {
-                throw new UserRoleChangeNotAllowedException('Super Admin cannot be combined with another role.');
-            }
-
             if (in_array(UserRole::User, $roles, true) && count($roles) > 1) {
                 throw new UserRoleChangeNotAllowedException('User cannot be combined with another role.');
             }

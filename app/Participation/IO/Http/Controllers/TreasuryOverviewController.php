@@ -30,7 +30,7 @@ class TreasuryOverviewController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if ($user->isBatchScoped()) {
+        if ($user->activeIsBatchScoped()) {
             if ($user->batch_id === null) {
                 return redirect()->route('participants.index');
             }

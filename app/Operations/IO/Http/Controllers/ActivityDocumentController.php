@@ -41,7 +41,7 @@ class ActivityDocumentController extends Controller
         ActivityDocument $document,
         DeleteActivityDocumentUseCase $deleteDocument,
     ): RedirectResponse {
-        abort_unless(request()->user()->canWorkOnActivity($activity), 403);
+        abort_unless(request()->user()->activeCanWorkOnActivity($activity), 403);
 
         if ($document->activity_id !== $activity->getKey()) {
             abort(404);

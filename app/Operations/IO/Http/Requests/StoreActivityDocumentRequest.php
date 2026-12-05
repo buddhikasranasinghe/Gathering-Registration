@@ -16,7 +16,7 @@ class StoreActivityDocumentRequest extends FormRequest
     {
         $activity = $this->route('activity');
 
-        return $activity !== null && ($this->user()?->canWorkOnActivity($activity) ?? false);
+        return $activity !== null && ($this->user()?->activeCanWorkOnActivity($activity) ?? false);
     }
 
     /**

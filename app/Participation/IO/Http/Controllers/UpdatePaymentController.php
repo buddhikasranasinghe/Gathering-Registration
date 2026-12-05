@@ -45,7 +45,7 @@ class UpdatePaymentController extends Controller
 
     private function authorizeAccess(User $user, Participant $participant): void
     {
-        if ($user->isBatchScoped() && $participant->batch_id !== $user->batch_id) {
+        if ($user->activeIsBatchScoped() && $participant->batch_id !== $user->batch_id) {
             abort(404);
         }
     }

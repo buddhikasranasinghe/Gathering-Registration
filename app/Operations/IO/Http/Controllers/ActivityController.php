@@ -31,14 +31,14 @@ class ActivityController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user->canAccessOperations(), 403);
+        abort_unless($user->activeCanAccessOperations(), 403);
 
         $activities = Activity::query()
             ->with('vendor')
             ->withSum('expenses', 'amount')
             ->withCount(['expenses', 'organisers'])
             ->when(
-                ! $user->canManageOperations(),
+                ! $user->activeCanManageOperations(),
                 fn (Builder $query) => $query->whereHas(
                     'organisers',
                     fn (Builder $organisers) => $organisers->whereKey($user->getKey()),
@@ -51,14 +51,14 @@ class ActivityController extends Controller
 
         return view('operations.activities.index', [
             'activities' => $activities,
-            'canManage' => $user->canManageOperations(),
+            'canManage' => $user->activeCanManageOperations(),
             'incomingTransfers' => $transfers->pendingFor($user),
         ]);
     }
 
     public function create(): View
     {
-        abort_unless(request()->user()->canManageOperations(), 403);
+        abort_unless(request()->user()->activeCanManageOperations(), 403);
 
         return view('operations.activities.create', [
             'vendors' => $this->vendors(),
@@ -91,7 +91,7 @@ class ActivityController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user->canWorkOnActivity($activity), 403);
+        abort_unless($user->activeCanWorkOnActivity($activity), 403);
 
         $activity->load([
             'vendor',
@@ -104,15 +104,15 @@ class ActivityController extends Controller
 
         $activityFunds = $transfers->forActivity(
             $activity,
-            $user->canManageOperations() ? null : $user,
+            $user->activeCanManageOperations() ? null : $user,
         );
 
         return view('operations.activities.show', [
             'activity' => $activity,
             'paymentHistory' => $this->paymentHistory($activity),
-            'canManage' => $user->canManageOperations(),
-            'canEditPayments' => $user->canWorkOnActivity($activity),
-            'users' => $user->canManageOperations() ? $this->assignableUsers($activity) : collect(),
+            'canManage' => $user->activeCanManageOperations(),
+            'canEditPayments' => $user->activeCanWorkOnActivity($activity),
+            'users' => $user->activeCanManageOperations() ? $this->assignableUsers($activity) : collect(),
             'activityFunds' => $activityFunds,
             'returnRecipients' => $transfers->returnRecipients()
                 ->reject(fn (User $recipient): bool => $recipient->is($user))
@@ -122,7 +122,7 @@ class ActivityController extends Controller
 
     public function edit(Activity $activity): View
     {
-        abort_unless(request()->user()->canManageOperations(), 403);
+        abort_unless(request()->user()->activeCanManageOperations(), 403);
 
         return view('operations.activities.edit', [
             'activity' => $activity,

@@ -6,7 +6,7 @@
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Access</p>
             <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Users</h1>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Manage access and treasurer roles. You cannot change your own role.
+                Manage account roles and duties. You cannot change your own role.
             </p>
         </div>
     </div>
@@ -84,11 +84,11 @@
 
                             <td class="px-4 py-3 align-top">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    @forelse ($user->roleSet() as $heldRole)
-                                        <x-ui.role-badge :role="$heldRole" :size="'sm'" />
-                                    @empty
-                                        <span class="text-slate-400 dark:text-slate-500">&mdash;</span>
-                                    @endforelse
+                                    <x-ui.role-badge :role="$user->accountRole()" :label="$user->accountRole()->label()" :size="'sm'" />
+
+                                    @foreach ($user->availableDuties() as $duty)
+                                        <x-ui.role-badge :role="$duty->role()" :label="$user->dutyLabel($duty)" :size="'sm'" />
+                                    @endforeach
                                 </div>
                             </td>
 
@@ -129,7 +129,7 @@
 
                                                 <div class="absolute right-0 z-20 mt-2 w-64 space-y-4 rounded-2xl border border-slate-300/60 bg-white/95 p-4 text-left shadow-xl shadow-slate-900/10 backdrop-blur-xl dark:border-white/10 dark:bg-[#19162b]/95">
                                                     <fieldset>
-                                                        <legend class="label">Permission</legend>
+                                                        <legend class="label">Account role</legend>
 
                                                         <div class="mt-2 space-y-1.5">
                                                             <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
@@ -155,7 +155,7 @@
                                                     </fieldset>
 
                                                     <fieldset>
-                                                        <legend class="label">Treasurer roles</legend>
+                                                        <legend class="label">Duties</legend>
 
                                                         <div class="mt-2 space-y-1.5">
                                                             <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
@@ -185,6 +185,10 @@
                                                                 Treasurer needs a batch.
                                                             </p>
                                                         @endif
+
+                                                        <p class="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                                                            A Super Admin can also hold duties.
+                                                        </p>
                                                     </fieldset>
 
                                                     <button type="submit" class="btn btn-primary btn-sm w-full">Save roles</button>

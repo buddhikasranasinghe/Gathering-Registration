@@ -19,7 +19,7 @@ class UpdateActivityExpenseRequest extends FormRequest
         return $activity !== null
             && $expense !== null
             && $expense->activity_id === $activity->getKey()
-            && ($this->user()?->canWorkOnActivity($activity) ?? false);
+            && ($this->user()?->activeCanWorkOnActivity($activity) ?? false);
     }
 
     /**

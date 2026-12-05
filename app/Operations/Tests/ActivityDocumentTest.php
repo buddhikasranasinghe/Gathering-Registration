@@ -57,7 +57,7 @@ final class ActivityDocumentTest extends TestCase
     }
 
     #[Test]
-    public function when_an_unassigned_user_downloads_a_document_then_the_request_is_forbidden(): void
+    public function when_an_unassigned_user_downloads_a_document_then_they_are_sent_home(): void
     {
         Storage::fake();
         $activity = Activity::factory()->create();
@@ -67,7 +67,7 @@ final class ActivityDocumentTest extends TestCase
         $response = $this->actingAs(User::factory()->create())
             ->get(route('operations.activities.documents.download', [$activity, $document]));
 
-        $response->assertForbidden();
+        $response->assertRedirect(route('home'));
     }
 
     #[Test]

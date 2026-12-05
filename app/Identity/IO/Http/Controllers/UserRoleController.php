@@ -40,14 +40,14 @@ class UserRoleController extends Controller
      */
     private function rolesFrom(UpdateUserRoleRequest $request): array
     {
-        if ($request->string('permission')->toString() === UserRole::SuperAdmin->value) {
-            return [UserRole::SuperAdmin];
-        }
-
         $roles = array_map(
             static fn (string $value): UserRole => UserRole::from($value),
             $request->input('treasurer_roles', []),
         );
+
+        if ($request->string('permission')->toString() === UserRole::SuperAdmin->value) {
+            return [UserRole::SuperAdmin, ...$roles];
+        }
 
         return $roles === [] ? [UserRole::User] : $roles;
     }

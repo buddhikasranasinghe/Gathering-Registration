@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Foundation\IO\Console\Commands\PruneIncomingUploadsCommand;
+use App\Identity\IO\Http\Middleware\EnsureDutyArea;
+use App\Identity\IO\Http\Middleware\ResolveActiveDuty;
 use App\Participation\IO\Console\Commands\RegenerateTicketPdfsCommand;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,10 +26,15 @@ return Application::configure(basePath: dirname(__DIR__))
         RegenerateTicketPdfsCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [
+            ResolveActiveDuty::class,
+        ]);
+
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
+            'duty.area' => EnsureDutyArea::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

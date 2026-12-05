@@ -8,7 +8,6 @@ use App\Identity\Entities\UserRole;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 class UpdateUserRoleRequest extends FormRequest
 {
@@ -39,24 +38,6 @@ class UpdateUserRoleRequest extends FormRequest
                     UserRole::Admin->value,
                 ]),
             ],
-        ];
-    }
-
-    /**
-     * @return array<int, callable(Validator): void>
-     */
-    public function after(): array
-    {
-        return [
-            function (Validator $validator): void {
-                if ($this->input('permission') !== UserRole::SuperAdmin->value) {
-                    return;
-                }
-
-                if ($this->input('treasurer_roles', []) !== []) {
-                    $validator->errors()->add('treasurer_roles', 'Super Admin cannot also be a treasurer.');
-                }
-            },
         ];
     }
 }

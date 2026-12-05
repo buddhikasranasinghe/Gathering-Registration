@@ -17,7 +17,7 @@ class ToggleActivityCompletionController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        abort_unless($user->canManageOperations(), 403);
+        abort_unless($user->activeCanManageOperations(), 403);
 
         if ($activity->isCompleted()) {
             $activity->completed_at = null;

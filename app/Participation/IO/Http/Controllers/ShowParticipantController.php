@@ -42,7 +42,7 @@ class ShowParticipantController extends Controller
         $activeTab = $request->string('tab')->toString();
         $priceBreakdown = $ticketPriceCalculator->calculate($participant);
         $assessment = $ticketEligibility->assess($participant);
-        $linkedUser = $user->isSuperAdmin() && $participant->email !== null
+        $linkedUser = $user->activeCanViewAdmin() && $participant->email !== null
             ? User::query()->where('email', $participant->email)->with(['batch:id,name', 'roles:id,name'])->first()
             : null;
 
@@ -62,8 +62,8 @@ class ShowParticipantController extends Controller
             ],
             'progressStatus' => $ticketEligibility->progressStatus($participant),
             'hasIssuedTickets' => $participant->issuedTickets->isNotEmpty(),
-            'canManage' => $user->isAdministrator(),
-            'canCreateUserAccount' => $user->isSuperAdmin(),
+            'canManage' => $user->activeCanManageParticipants(),
+            'canCreateUserAccount' => $user->activeCanViewAdmin(),
             'linkedUser' => $linkedUser,
             'activeTab' => in_array($activeTab, self::TABS, true) ? $activeTab : 'participant',
         ]);
@@ -71,7 +71,7 @@ class ShowParticipantController extends Controller
 
     private function authorizeAccess(User $user, Participant $participant): void
     {
-        if ($user->isBatchScoped() && $participant->batch_id !== $user->batch_id) {
+        if ($user->activeIsBatchScoped() && $participant->batch_id !== $user->batch_id) {
             abort(404);
         }
     }

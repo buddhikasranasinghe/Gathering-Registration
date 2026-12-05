@@ -15,7 +15,7 @@ class CreateActivityDocumentUploadUrlRequest extends CreateUploadUrlRequest
         $activity = $this->route('activity');
 
         return $activity instanceof Activity
-            && ($this->user()?->canWorkOnActivity($activity) ?? false);
+            && ($this->user()?->activeCanWorkOnActivity($activity) ?? false);
     }
 
     public function uploadPurpose(): UploadPurpose
