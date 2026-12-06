@@ -1107,7 +1107,7 @@
                     label="Current balance"
                     :value="number_format($funds['totals']['cashBalance'], 2)"
                     :tone="$funds['totals']['cashBalance'] < 0 ? 'rose' : 'emerald'"
-                    hint="Collections minus activity payments"
+                    hint="Cash left after refund reserve and activity payments"
                 />
             </div>
 
