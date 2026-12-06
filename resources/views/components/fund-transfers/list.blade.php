@@ -5,6 +5,7 @@
     'showActivity' => false,
     'showDirection' => false,
     'showActions' => false,
+    'confirmable' => true,
     'emptyMessage' => 'No handovers recorded.',
 ])
 
@@ -89,7 +90,7 @@
                         </td>
                         @if ($showActions)
                             <td class="px-4 py-3 text-right">
-                                @if ($fundTransfer->isPending() && auth()->id() === $fundTransfer->to_user_id)
+                                @if ($fundTransfer->isPending() && $confirmable && auth()->id() === $fundTransfer->to_user_id)
                                     <form method="POST" action="{{ route('fund-transfers.confirm', $fundTransfer) }}" class="inline">
                                         @csrf
                                         <button type="submit" class="link text-xs">Confirm</button>

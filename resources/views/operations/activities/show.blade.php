@@ -230,8 +230,10 @@
                     <ul class="space-y-2">
                         @foreach ($activity->organisers as $organiser)
                             <li class="flex items-center justify-between gap-2">
-                                <span class="text-sm text-slate-700 dark:text-slate-300">{{ $organiser->name }}</span>
-                                <x-ui.role-badge :role="$organiser->role" :label="$organiser->dutySummary()" />
+                                <span class="text-sm text-slate-700 dark:text-slate-300">{{ $organiser->displayName() }}</span>
+                                @if ($organiser->batch)
+                                    <x-ui.badge tone="violet">{{ $organiser->batch->name }}</x-ui.badge>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
@@ -253,8 +255,10 @@
                                         @checked($activity->organisers->contains('id', $user->id))
                                         class="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 dark:border-white/20 dark:bg-white/10"
                                     >
-                                    <span>{{ $user->name }}</span>
-                                    <span class="text-xs text-slate-500 dark:text-slate-400">{{ $user->dutySummary() }}</span>
+                                    <span>{{ $user->displayName() }}</span>
+                                    @if ($user->batch)
+                                        <x-ui.badge tone="violet" size="sm">{{ $user->batch->name }}</x-ui.badge>
+                                    @endif
                                 </label>
                             @endforeach
                         </div>

@@ -161,9 +161,9 @@ final class RefundReserveServiceTest extends TestCase
         $response = $this->actingAs(User::factory()->superAdmin()->create())->get(route('treasury.index'));
 
         $response->assertOk();
-        $response->assertSeeText('Reserved for refund');
-        $response->assertSeeText('Do not spend');
-        $response->assertSeeText('Refunds to review');
+        $response->assertSeeText('Refundable');
+        $response->assertSeeText('Kept aside, not usable');
+        $response->assertSeeText('Held by batches, organisers, and pending approvals');
         $response->assertViewHas('totals', fn (array $totals): bool => $totals['collected'] === 4000.0
             && $totals['refundable'] === 4000.0
             && $totals['refundDue'] === 1);

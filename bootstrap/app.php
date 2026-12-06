@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Foundation\IO\Console\Commands\PruneIncomingUploadsCommand;
+use App\Identity\IO\Console\Commands\BackfillUserNicknamesCommand;
 use App\Identity\IO\Http\Middleware\EnsureDutyArea;
 use App\Identity\IO\Http\Middleware\ResolveActiveDuty;
 use App\Participation\IO\Console\Commands\RegenerateTicketPdfsCommand;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withCommands([
+        BackfillUserNicknamesCommand::class,
         PruneIncomingUploadsCommand::class,
         RegenerateTicketPdfsCommand::class,
     ])

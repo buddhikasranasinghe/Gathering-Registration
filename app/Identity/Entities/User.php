@@ -23,7 +23,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'role', 'batch_id'])]
+#[Fillable(['name', 'nickname', 'email', 'password', 'role', 'batch_id'])]
 #[Hidden(['password', 'remember_token'])]
 #[ObservedBy(UserObserver::class)]
 #[UseFactory(UserFactory::class)]
@@ -372,6 +372,17 @@ class User extends Authenticatable
         $duty = $this->activeDuty();
 
         return $duty === null ? $this->accountRole()->label() : $this->dutyLabel($duty);
+    }
+
+    public function displayName(): string
+    {
+        $nickname = $this->nickname === null ? '' : trim($this->nickname);
+
+        if ($nickname === '' || strcasecmp($nickname, trim((string) $this->name)) === 0) {
+            return (string) $this->name;
+        }
+
+        return $this->name.' ('.$nickname.')';
     }
 
     /**

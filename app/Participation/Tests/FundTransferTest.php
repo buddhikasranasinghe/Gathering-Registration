@@ -6,14 +6,18 @@ namespace App\Participation\Tests;
 
 use App\Audit\Entities\AuditLog;
 use App\Foundation\Tests\TestCase;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
+use App\Identity\Entities\UserRole;
 use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferDirection;
 use App\Participation\Entities\FundTransferMethod;
 use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
+use App\Participation\Services\FundTransferService;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
@@ -452,6 +456,115 @@ final class FundTransferTest extends TestCase
         $response->assertOk();
         $response->assertDontSee('<script>alert("reference")</script>', false);
         $response->assertDontSee('<script>alert("note")</script>', false);
+    }
+
+    #[Test]
+    public function test_a_batch_treasurer_who_is_also_main_treasurer_can_hand_over_to_themselves(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create();
+        $dual = User::factory()->mainTreasurer()->create([
+            'batch_id' => $batch->id,
+            'name' => 'K T S Fernando',
+        ]);
+        $dual->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        $participant = Participant::factory()->create(['batch_id' => $batch->id]);
+        Payment::factory()->for($participant)->create(['amount' => 5000]);
+
+        $response = $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::BatchTreasurer->value])
+            ->post(route('fund-transfers.store', $batch), $this->payload($dual->id, 3000));
+
+        $response->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->sole();
+
+        $this->assertSame($dual->id, $transfer->from_user_id);
+        $this->assertSame($dual->id, $transfer->to_user_id);
+        $this->assertSame(FundTransferDirection::BatchToMain, $transfer->direction);
+        $this->assertSame(FundTransferStatus::Pending, $transfer->status);
+
+        $page = $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::BatchTreasurer->value])
+            ->get(route('treasury.batches.show', [
+                'batch' => $batch,
+                'section' => 'handovers',
+                'direction' => 'send',
+            ]));
+
+        $page->assertOk();
+        $page->assertSee(route('fund-transfers.cancel', $transfer), false);
+        $page->assertDontSee(route('fund-transfers.confirm', $transfer), false);
+    }
+
+    #[Test]
+    public function test_the_self_recipient_is_listed_under_the_batch_treasurer_duty(): void
+    {
+        $batch = Batch::factory()->create();
+        $dual = User::factory()->mainTreasurer()->create(['batch_id' => $batch->id]);
+        $dual->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        $response = $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::BatchTreasurer->value])
+            ->get(route('treasury.batches.show', ['batch' => $batch, 'section' => 'handovers']));
+
+        $response->assertOk();
+        $response->assertViewHas('recipients', fn ($recipients): bool => $recipients->contains($dual));
+    }
+
+    #[Test]
+    public function test_a_batch_treasurer_cannot_hand_over_to_themselves_under_the_main_treasurer_duty(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create();
+        $dual = User::factory()->mainTreasurer()->create(['batch_id' => $batch->id]);
+        $dual->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        $participant = Participant::factory()->create(['batch_id' => $batch->id]);
+        Payment::factory()->for($participant)->create(['amount' => 5000]);
+
+        $response = $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::MainTreasurer->value])
+            ->post(route('fund-transfers.store', $batch), $this->payload($dual->id, 3000));
+
+        $response->assertSessionHasErrors(['to_user_id' => 'You cannot hand money over to yourself.']);
+        $this->assertSame(0, FundTransfer::query()->count());
+    }
+
+    #[Test]
+    public function test_the_same_user_confirms_their_own_handover_as_main_treasurer(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create();
+        $dual = User::factory()->mainTreasurer()->create(['batch_id' => $batch->id]);
+        $dual->assignRoles([UserRole::MainTreasurer, UserRole::Admin]);
+
+        $participant = Participant::factory()->create(['batch_id' => $batch->id]);
+        Payment::factory()->for($participant)->create(['amount' => 5000]);
+
+        $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::BatchTreasurer->value])
+            ->post(route('fund-transfers.store', $batch), $this->payload($dual->id, 3000))
+            ->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->sole();
+
+        $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::MainTreasurer->value])
+            ->post(route('fund-transfers.confirm', $transfer))
+            ->assertRedirect(route('treasury.index', ['section' => 'handovers', 'direction' => 'send']))
+            ->assertSessionHas('status', 'Handover confirmed.');
+
+        $this->assertSame(FundTransferStatus::Confirmed, $transfer->fresh()->status);
+        $this->assertSame($dual->id, $transfer->fresh()->confirmed_by);
+
+        $overview = app(FundTransferService::class)->overview(collect());
+
+        $this->assertSame(3000.0, $overview['totals']['receivedFromBatches']);
     }
 
     /**

@@ -37,12 +37,34 @@ final class CreateUserFromParticipantTest extends TestCase
         $user = User::query()->where('email', 'jane@example.test')->sole();
 
         $this->assertSame('Jane Doe', $user->name);
+        $this->assertNull($user->nickname);
         $this->assertSame(UserRole::User, $user->role);
         $this->assertSame($batch->getKey(), $user->batch_id);
         $this->assertNull($user->password);
         $this->assertNull($user->email_verified_at);
         $this->assertTrue($user->hasRole(UserRole::User->value));
         Mail::assertNothingSent();
+    }
+
+    #[Test]
+    public function when_a_participant_has_a_call_name_then_it_becomes_the_user_nickname(): void
+    {
+        Mail::fake();
+        $superAdmin = User::factory()->superAdmin()->create();
+        $participant = Participant::factory()->create([
+            'name' => 'Asheni Gangadari',
+            'call_name' => 'Petali',
+            'email' => 'asheni@example.test',
+        ]);
+
+        $this->actingAs($superAdmin)->post(route('participants.account.store', $participant), [
+            'email' => 'asheni@example.test',
+        ])->assertRedirect();
+
+        $user = User::query()->where('email', 'asheni@example.test')->sole();
+
+        $this->assertSame('Petali', $user->nickname);
+        $this->assertSame('Asheni Gangadari (Petali)', $user->displayName());
     }
 
     #[Test]

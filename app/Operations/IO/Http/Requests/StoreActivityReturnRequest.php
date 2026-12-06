@@ -6,6 +6,7 @@ namespace App\Operations\IO\Http\Requests;
 
 use App\Foundation\IO\Http\Rules\DirectUploadKey;
 use App\Foundation\Uploads\UploadPurpose;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Participation\Entities\FundTransferMethod;
@@ -57,7 +58,8 @@ class StoreActivityReturnRequest extends FormRequest
                     return;
                 }
 
-                if ($recipient->getKey() === $this->user()?->getKey()) {
+                if ($recipient->getKey() === $this->user()?->getKey()
+                    && $this->user()?->activeDuty() !== Duty::Organiser) {
                     $validator->errors()->add('to_user_id', 'You cannot hand money over to yourself.');
 
                     return;
