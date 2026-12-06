@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Operations\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
@@ -95,6 +96,7 @@ class ActivityController extends Controller
 
         $activity->load([
             'vendor',
+            'organisers.batch:id,name',
             'organisers.roles:id,name',
             'expenses.recordedBy',
             'expenses.updatedBy',
@@ -115,7 +117,7 @@ class ActivityController extends Controller
             'users' => $user->activeCanManageOperations() ? $this->assignableUsers($activity) : collect(),
             'activityFunds' => $activityFunds,
             'returnRecipients' => $transfers->returnRecipients()
-                ->reject(fn (User $recipient): bool => $recipient->is($user))
+                ->reject(fn (User $recipient): bool => $recipient->is($user) && $user->activeDuty() !== Duty::Organiser)
                 ->values(),
         ]);
     }
@@ -203,7 +205,7 @@ class ActivityController extends Controller
     private function assignableUsers(Activity $activity): Collection
     {
         return User::query()
-            ->with('roles:id,name')
+            ->with(['roles:id,name', 'batch:id,name'])
             ->orderBy('name')
             ->get();
     }

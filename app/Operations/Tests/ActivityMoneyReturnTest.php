@@ -6,6 +6,7 @@ namespace App\Operations\Tests;
 
 use App\Audit\Entities\AuditLog;
 use App\Foundation\Tests\TestCase;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityExpense;
@@ -112,6 +113,45 @@ final class ActivityMoneyReturnTest extends TestCase
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['received'] === 1200.0
             && $handovers['inHand'] === 1200.0
             && $handovers['incoming']->contains($transfer->fresh()));
+    }
+
+    #[Test]
+    public function test_an_organiser_who_is_also_main_treasurer_can_return_money_to_themselves(): void
+    {
+        $dual = User::factory()->mainTreasurer()->create(['name' => 'Dual Treasurer']);
+        $activity = $this->activityWithFunds($dual, 5000, 1000);
+
+        $response = $this->actingAs($dual)
+            ->withSession(['active_duty' => Duty::Organiser->value])
+            ->post(
+                route('operations.activities.returns.store', $activity),
+                $this->payload($dual->id, 2000),
+            );
+
+        $response->assertSessionHasNoErrors();
+
+        $transfer = FundTransfer::query()->where('direction', FundTransferDirection::OrganiserToMain)->sole();
+
+        $this->assertSame($dual->id, $transfer->from_user_id);
+        $this->assertSame($dual->id, $transfer->to_user_id);
+        $this->assertSame(FundTransferStatus::Pending, $transfer->status);
+    }
+
+    #[Test]
+    public function test_an_organiser_who_is_not_a_treasurer_cannot_return_money_to_themselves(): void
+    {
+        $organiser = User::factory()->create();
+        $activity = $this->activityWithFunds($organiser, 5000);
+
+        $response = $this->actingAs($organiser)
+            ->withSession(['active_duty' => Duty::Organiser->value])
+            ->post(
+                route('operations.activities.returns.store', $activity),
+                $this->payload($organiser->id, 1000),
+            );
+
+        $response->assertSessionHasErrors(['to_user_id' => 'Choose the Main Treasurer or a batch treasurer.']);
+        $this->assertSame(0, $this->returnCount());
     }
 
     #[Test]

@@ -50,6 +50,26 @@ final class UserTest extends TestCase
     }
 
     #[Test]
+    public function display_name_includes_nickname_when_present(): void
+    {
+        $user = User::factory()->make(['name' => 'Asheni Gangadari', 'nickname' => 'Petali']);
+
+        $this->assertSame('Asheni Gangadari (Petali)', $user->displayName());
+    }
+
+    #[Test]
+    public function display_name_omits_blank_or_duplicate_nickname(): void
+    {
+        $blank = User::factory()->make(['name' => 'Asheni Gangadari', 'nickname' => '  ']);
+        $duplicate = User::factory()->make(['name' => 'Asheni Gangadari', 'nickname' => 'Asheni Gangadari']);
+        $none = User::factory()->make(['name' => 'Asheni Gangadari', 'nickname' => null]);
+
+        $this->assertSame('Asheni Gangadari', $blank->displayName());
+        $this->assertSame('Asheni Gangadari', $duplicate->displayName());
+        $this->assertSame('Asheni Gangadari', $none->displayName());
+    }
+
+    #[Test]
     public function when_a_user_holds_both_treasurer_roles_then_the_main_treasurer_wins(): void
     {
         $batch = Batch::factory()->create(['name' => 'Batch 37']);

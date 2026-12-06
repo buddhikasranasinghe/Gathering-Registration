@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Participation\IO\Http\Controllers;
 
 use App\Foundation\IO\Http\Controllers\Controller;
+use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Participation\Entities\Batch;
 use App\Participation\Services\FundTransferService;
@@ -38,7 +39,7 @@ class TreasuryBatchController extends Controller
             ...$report,
             'handovers' => $transfers->forBatch($batch),
             'recipients' => $transfers->recipients()
-                ->reject(fn (User $recipient): bool => $recipient->is($user))
+                ->reject(fn (User $recipient): bool => $recipient->is($user) && $user->activeDuty() !== Duty::BatchTreasurer)
                 ->values(),
             'settled' => $filters->paginate(
                 $filters->apply($report['settled'], $viewFilters['settledSearch']),

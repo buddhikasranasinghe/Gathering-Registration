@@ -53,7 +53,7 @@
                         data-activity-ids="{{ $recipient->organisedActivities->pluck('id')->implode(',') }}"
                         @selected((string) old('to_user_id') === (string) $recipient->id)
                     >
-                        {{ $recipient->name }} &mdash; {{ $recipient->dutySummary() }}
+                        {{ $recipient->displayName() }}@if ($recipient->batch) &mdash; {{ $recipient->batch->name }}@endif
                     </option>
                 @endforeach
             </select>

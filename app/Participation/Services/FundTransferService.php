@@ -45,7 +45,7 @@ final class FundTransferService
             ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'name', 'role', 'batch_id']);
+            ->get(['id', 'name', 'nickname', 'role', 'batch_id']);
     }
 
     /**
@@ -63,7 +63,7 @@ final class FundTransferService
             ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'name', 'role', 'batch_id']);
+            ->get(['id', 'name', 'nickname', 'role', 'batch_id']);
     }
 
     /**
@@ -84,7 +84,7 @@ final class FundTransferService
             ->with(['batch:id,name', 'roles:id,name', 'organisedActivities:id'])
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'name', 'role', 'batch_id']);
+            ->get(['id', 'name', 'nickname', 'role', 'batch_id']);
     }
 
     /**
@@ -110,7 +110,7 @@ final class FundTransferService
             : Activity::query()->findOrFail($data['activityId']);
         $direction = $this->batchDirectionFor($to, $activity);
 
-        if ($to->getKey() === $from->getKey()) {
+        if ($to->getKey() === $from->getKey() && $from->activeDuty() !== Duty::BatchTreasurer) {
             throw ValidationException::withMessages([
                 'to_user_id' => 'You cannot hand money over to yourself.',
             ]);
@@ -229,7 +229,7 @@ final class FundTransferService
     {
         $to = User::query()->findOrFail($data['toUserId']);
 
-        if ($to->getKey() === $from->getKey()) {
+        if ($to->getKey() === $from->getKey() && $from->activeDuty() !== Duty::Organiser) {
             throw ValidationException::withMessages([
                 'to_user_id' => 'You cannot hand money over to yourself.',
             ]);

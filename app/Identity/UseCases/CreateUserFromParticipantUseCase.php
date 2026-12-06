@@ -45,6 +45,7 @@ final class CreateUserFromParticipantUseCase
 
             return User::query()->create([
                 'name' => $participant->name,
+                'nickname' => $participant->call_name,
                 'email' => $request->email,
                 'role' => UserRole::User,
                 'batch_id' => $participant->batch_id,

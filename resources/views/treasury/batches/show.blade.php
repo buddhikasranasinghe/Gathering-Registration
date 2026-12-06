@@ -3,13 +3,7 @@
         eyebrow="Batch treasury"
         :title="$batch->name"
         description="Follow up on participant balances and hand this batch's collections to the Main Treasurer or an organiser."
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('treasury.batches.show', ['batch' => $batch, 'section' => 'handovers'])">
-                Record handover
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+    />
 
     @php
         $pendingCount = $handovers['history']->filter(fn ($transfer): bool => $transfer->isPending())->count();
@@ -357,6 +351,7 @@
                     :show-activity="true"
                     :show-direction="true"
                     :show-actions="true"
+                    :confirmable="false"
                     empty-message="No money has been sent from this batch yet."
                 />
             @else

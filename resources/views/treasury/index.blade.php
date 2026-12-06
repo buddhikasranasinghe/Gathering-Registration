@@ -1042,6 +1042,7 @@
                     :show-activity="true"
                     :show-direction="true"
                     :show-actions="true"
+                    :confirmable="false"
                     empty-message="No money has been sent from the Main Treasury yet."
                 />
             @else
