@@ -24,7 +24,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Throwable;
 
 class ActivityController extends Controller
 {
@@ -111,7 +113,13 @@ class ActivityController extends Controller
 
         return view('operations.activities.show', [
             'activity' => $activity,
+            'tab' => $this->tab($request),
             'paymentHistory' => $this->paymentHistory($activity),
+            'documentSizes' => $activity->documents
+                ->whereNull('activity_expense_id')
+                ->mapWithKeys(fn (ActivityDocument $document): array => [
+                    $document->getKey() => $this->documentSize($document),
+                ]),
             'canManage' => $user->activeCanManageOperations(),
             'canEditPayments' => $user->activeCanWorkOnActivity($activity),
             'users' => $user->activeCanManageOperations() ? $this->assignableUsers($activity) : collect(),
@@ -197,6 +205,32 @@ class ActivityController extends Controller
     private function vendors(): Collection
     {
         return Vendor::query()->orderBy('name')->get();
+    }
+
+    private function tab(Request $request): string
+    {
+        $tab = $request->string('tab')->toString();
+
+        return in_array($tab, ['overview', 'payments', 'documents'], true) ? $tab : 'overview';
+    }
+
+    private function documentSize(ActivityDocument $document): ?string
+    {
+        try {
+            $bytes = Storage::disk($document->disk)->size($document->path);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($bytes < 1024) {
+            return $bytes.' B';
+        }
+
+        if ($bytes < 1024 * 1024) {
+            return number_format($bytes / 1024, 1).' KB';
+        }
+
+        return number_format($bytes / (1024 * 1024), 1).' MB';
     }
 
     /**

@@ -79,6 +79,45 @@ final class ActivityMoneyReturnTest extends TestCase
     }
 
     #[Test]
+    public function test_the_return_button_is_only_enabled_when_the_activity_is_completed_with_leftover_money(): void
+    {
+        $organiser = User::factory()->create();
+        $completed = $this->activityWithFunds($organiser, 5000, 1000);
+
+        $response = $this->actingAs($organiser)->get(route('operations.activities.show', $completed));
+
+        $response->assertOk();
+        $response->assertSee('data-dialog-open="return-money"', false);
+        $response->assertSee('id="return-money"', false);
+
+        $pending = Activity::factory()->create(['name' => 'Dinner']);
+        $pending->organisers()->attach($organiser);
+        $this->receiveMoney($pending, $organiser, 3000);
+
+        $response = $this->actingAs($organiser)->get(route('operations.activities.show', $pending));
+
+        $response->assertOk();
+        $response->assertDontSee('data-dialog-open="return-money"', false);
+        $response->assertDontSee('id="return-money"', false);
+        $response->assertSee('Available after the activity is marked as completed.');
+    }
+
+    #[Test]
+    public function test_the_return_hint_explains_when_expenses_exceed_money_received(): void
+    {
+        $organiser = User::factory()->create();
+        $activity = Activity::factory()->completed()->create(['name' => 'Lunch']);
+        $activity->organisers()->attach($organiser);
+        ActivityExpense::factory()->for($activity)->create(['amount' => 1000]);
+
+        $response = $this->actingAs($organiser)->get(route('operations.activities.show', $activity));
+
+        $response->assertOk();
+        $response->assertSee('No leftover money to return. Expenses (1,000.00) exceed money received (0.00).');
+        $response->assertDontSee('data-dialog-open="return-money"', false);
+    }
+
+    #[Test]
     public function test_organiser_returns_leftover_money_to_a_chosen_batch_treasurer(): void
     {
         $organiser = User::factory()->create();

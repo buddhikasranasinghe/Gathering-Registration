@@ -7,6 +7,7 @@
     'documentUploadUrl' => null,
     'showType' => false,
     'showNote' => false,
+    'showCount' => true,
     'slipAccept' => '.pdf,.jpg,.jpeg,.png,.heic,.heif',
     'slipHelp' => 'JPG, PNG, HEIC, HEIF, or PDF up to 5 MB.',
     'slipChangeLabel' => 'Change slip',
@@ -28,7 +29,14 @@
 <section {{ $attributes->merge(['class' => 'glass overflow-hidden']) }}>
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300/40 p-4 dark:border-white/10 sm:p-5">
         <h2 class="font-display text-lg font-semibold tracking-tight text-slate-900 dark:text-white">Payment history</h2>
-        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $payments->count() }} {{ \Illuminate\Support\Str::plural('payment', $payments->count()) }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+            @isset($actions)
+                {{ $actions }}
+            @endisset
+            @if ($showCount)
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ $payments->count() }} {{ \Illuminate\Support\Str::plural('payment', $payments->count()) }}</span>
+            @endif
+        </div>
     </div>
 
     <div class="overflow-x-auto">

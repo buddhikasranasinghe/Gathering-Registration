@@ -335,6 +335,94 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    document.querySelectorAll('[data-dialog-open]').forEach((trigger) => {
+        const dialog = document.getElementById(trigger.dataset.dialogOpen);
+
+        if (! (dialog instanceof HTMLDialogElement)) {
+            return;
+        }
+
+        const open = () => {
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.setAttribute('open', '');
+            }
+        };
+
+        trigger.addEventListener('click', open);
+
+        dialog.querySelectorAll('[data-dialog-close]').forEach((control) => {
+            control.addEventListener('click', () => dialog.close());
+        });
+
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                dialog.close();
+            }
+        });
+
+        if (dialog.hasAttribute('data-dialog-auto-open')) {
+            open();
+        }
+    });
+
+    document.querySelectorAll('[data-organiser-search]').forEach((input) => {
+        const form = input.closest('form');
+        const options = Array.from(form?.querySelectorAll('[data-organiser-option]') ?? []);
+
+        input.addEventListener('input', () => {
+            const query = input.value.trim().toLowerCase();
+
+            options.forEach((option) => {
+                option.hidden = query !== '' && ! (option.dataset.searchText ?? '').includes(query);
+            });
+        });
+    });
+
+    document.querySelectorAll('[data-organiser-picker]').forEach((picker) => {
+        if (! (picker instanceof HTMLDetailsElement)) {
+            return;
+        }
+
+        const summary = picker.querySelector('summary');
+
+        const close = (restoreFocus = false) => {
+            if (! picker.open) {
+                return;
+            }
+
+            picker.open = false;
+
+            if (restoreFocus) {
+                summary?.focus();
+            }
+        };
+
+        const onKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close(true);
+            }
+        };
+
+        const onClick = (event) => {
+            if (! picker.contains(event.target)) {
+                close();
+            }
+        };
+
+        picker.addEventListener('toggle', () => {
+            if (picker.open) {
+                document.addEventListener('keydown', onKeydown);
+                document.addEventListener('click', onClick);
+            } else {
+                document.removeEventListener('keydown', onKeydown);
+                document.removeEventListener('click', onClick);
+            }
+        });
+    });
+
     const paymentDialog = document.getElementById('payment-detail');
 
     if (paymentDialog) {
