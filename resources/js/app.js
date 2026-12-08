@@ -155,6 +155,24 @@ document.addEventListener('click', (event) => {
     }
 });
 
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') {
+        return;
+    }
+
+    const openDetails = Array.from(document.querySelectorAll('details[data-close-on-escape][open]'));
+
+    if (openDetails.length === 0) {
+        return;
+    }
+
+    event.preventDefault();
+
+    openDetails.forEach((details) => {
+        details.open = false;
+    });
+});
+
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-auto-filter]').forEach((form) => {
         let timer = null;

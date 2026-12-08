@@ -25,6 +25,8 @@ use Illuminate\Support\Str;
     'skipped_count',
     'failure_reason',
     'skipped_rows',
+    'added_rows',
+    'updated_rows',
 ])]
 #[UseFactory(ParticipantImportRunFactory::class)]
 class ParticipantImportRun extends Model
@@ -48,6 +50,8 @@ class ParticipantImportRun extends Model
             'unchanged_count' => 'integer',
             'skipped_count' => 'integer',
             'skipped_rows' => 'array',
+            'added_rows' => 'array',
+            'updated_rows' => 'array',
         ];
     }
 
@@ -84,6 +88,8 @@ class ParticipantImportRun extends Model
             'unchanged_count' => $result['unchanged'],
             'skipped_count' => $result['skipped'],
             'skipped_rows' => $result['skipped_rows'],
+            'added_rows' => $result['added_rows'] ?? [],
+            'updated_rows' => $result['updated_rows'] ?? [],
         ]);
     }
 

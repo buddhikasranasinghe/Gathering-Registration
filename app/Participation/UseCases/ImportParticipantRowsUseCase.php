@@ -36,7 +36,7 @@ final class ImportParticipantRowsUseCase
 
     /**
      * @param  array<int, array<int, mixed>>  $rows
-     * @return array{added: int, updated: int, unchanged: int, skipped: int, skipped_rows: array<int, array{row: int, reason: string}>}
+     * @return array{added: int, updated: int, unchanged: int, skipped: int, skipped_rows: array<int, array{row: int, reason: string}>, added_rows: array<int, string>, updated_rows: array<int, array{before: string, after: string, changes: array<int, string>}>}
      */
     private function importRows(array $rows, ParticipantImportRun $run): array
     {
@@ -45,6 +45,8 @@ final class ImportParticipantRowsUseCase
         $batchIds = $this->batchIds($parsedRows);
         $counts = ['added' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0];
         $skippedRows = [];
+        $addedRows = [];
+        $updatedRows = [];
 
         foreach ($parsedRows as $index => $row) {
             if ($row === null) {
@@ -77,13 +79,26 @@ final class ImportParticipantRowsUseCase
                 continue;
             }
 
-            $counts[$this->upsert([
+            $outcome = $this->upsert([
                 ...$attributes,
                 'batch_id' => $batchMapperName === null ? null : $batchIds[$batchMapperName],
-            ], $importedAt)]++;
+            ], $importedAt);
+
+            $counts[$outcome['result']]++;
+
+            if ($outcome['result'] === 'added') {
+                $addedRows[] = $outcome['detail'];
+            } elseif ($outcome['result'] === 'updated') {
+                $updatedRows[] = $outcome['detail'];
+            }
         }
 
-        return [...$counts, 'skipped_rows' => $skippedRows];
+        return [
+            ...$counts,
+            'skipped_rows' => $skippedRows,
+            'added_rows' => $addedRows,
+            'updated_rows' => $updatedRows,
+        ];
     }
 
     /**
@@ -97,9 +112,9 @@ final class ImportParticipantRowsUseCase
      *     import_key: string,
      *     batch_id: ?int
      * }  $attributes
-     * @return 'added'|'updated'|'unchanged'
+     * @return array{result: 'added'|'updated'|'unchanged', detail: string|array{before: string, after: string, changes: array<int, string>}|null}
      */
-    private function upsert(array $attributes, \DateTimeInterface $importedAt): string
+    private function upsert(array $attributes, \DateTimeInterface $importedAt): array
     {
         $spouseName = $attributes['spouse_name'];
         $spouseAttendanceStatus = $attributes['spouse_attendance_status'];
@@ -116,23 +131,95 @@ final class ImportParticipantRowsUseCase
             $this->syncUserBatch($participant);
             $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
 
-            return 'added';
+            return ['result' => 'added', 'detail' => $this->describe($participant)];
         }
 
         if ($participant->isArchived()) {
             $participant->forceFill(['last_imported_at' => $importedAt])->save();
 
-            return 'unchanged';
+            return ['result' => 'unchanged', 'detail' => null];
         }
 
+        $beforeAttributes = $participant->getAttributes();
+        $beforeLine = $this->describe($participant);
         $participant->fill($attributes);
-        $changed = $participant->isDirty();
+        $dirty = $participant->getDirty();
+        $changed = $dirty !== [];
         $participant->last_imported_at = $importedAt;
         $participant->save();
         $this->syncUserBatch($participant);
         $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
 
-        return $changed ? 'updated' : 'unchanged';
+        if (! $changed) {
+            return ['result' => 'unchanged', 'detail' => null];
+        }
+
+        return [
+            'result' => 'updated',
+            'detail' => [
+                'before' => $beforeLine,
+                'after' => $this->describe($participant),
+                'changes' => $this->describeChanges(array_keys($dirty), $beforeAttributes, $participant),
+            ],
+        ];
+    }
+
+    private function describe(Participant $participant): string
+    {
+        $relations = $participant->relatedParticipants()
+            ->orderBy('id')
+            ->get(['id', 'relation', 'name'])
+            ->map(fn (Participant $relation): string => $relation->relation->label().': '.$relation->name)
+            ->implode(', ');
+
+        $line = $participant->name.' ('.($participant->batch?->name ?? 'No batch').')';
+
+        return $relations === '' ? $line : $line.' '.$relations;
+    }
+
+    /**
+     * @param  array<int, string>  $dirtyFields
+     * @param  array<string, mixed>  $beforeAttributes
+     * @return array<int, string>
+     */
+    private function describeChanges(array $dirtyFields, array $beforeAttributes, Participant $participant): array
+    {
+        $labels = [
+            'name' => 'Name',
+            'call_name' => 'Call name',
+            'phone' => 'Phone',
+            'nic' => 'NIC',
+            'batch_id' => 'Batch',
+        ];
+
+        $batchNames = in_array('batch_id', $dirtyFields, true)
+            ? Batch::query()
+                ->whereIn('id', array_filter([
+                    $beforeAttributes['batch_id'] ?? null,
+                    $participant->batch_id,
+                ]))
+                ->pluck('name', 'id')
+            : collect();
+
+        $changes = [];
+
+        foreach ($dirtyFields as $field) {
+            if (! array_key_exists($field, $labels)) {
+                continue;
+            }
+
+            $before = $beforeAttributes[$field] ?? null;
+            $after = $participant->getAttribute($field);
+
+            if ($field === 'batch_id') {
+                $before = $before === null ? 'No batch' : (string) ($batchNames[$before] ?? 'Batch #'.$before);
+                $after = $after === null ? 'No batch' : (string) ($batchNames[$after] ?? 'Batch #'.$after);
+            }
+
+            $changes[] = $labels[$field].' '.($before ?? '—').' → '.($after ?? '—');
+        }
+
+        return $changes;
     }
 
     private function syncSpouseRelation(

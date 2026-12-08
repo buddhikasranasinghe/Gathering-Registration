@@ -102,6 +102,10 @@
             <circle cx="12" cy="12" r="2.8" />
             @break
 
+        @case('chevron-down')
+            <path d="m6 9 6 6 6-6" />
+            @break
+
         @default
             <circle cx="12" cy="12" r="9" />
     @endswitch

@@ -97,11 +97,45 @@
                                 </dd>
                             </div>
 
-                            <div class="min-w-0">
+                            <div class="col-span-2 min-w-0">
                                 <dt class="text-slate-500 dark:text-slate-400">Result</dt>
                                 <dd class="mt-0.5 font-medium text-slate-700 dark:text-slate-200">
                                     @if ($run->isCompleted())
-                                        {{ $run->summary() }}
+                                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                            @foreach ([
+                                                ['key' => 'added', 'label' => 'added', 'count' => $run->added_count, 'rows' => $run->added_rows],
+                                                ['key' => 'updated', 'label' => 'updated', 'count' => $run->updated_count, 'rows' => $run->updated_rows],
+                                                ['key' => 'unchanged', 'label' => 'unchanged', 'count' => $run->unchanged_count, 'rows' => null],
+                                                ['key' => 'skipped', 'label' => 'skipped', 'count' => $run->skipped_count, 'rows' => null],
+                                            ] as $item)
+                                                @if ($item['rows'])
+                                                    <details class="group min-w-0 open:basis-full" data-close-on-escape>
+                                                        <summary class="inline-flex cursor-pointer list-none items-center gap-1 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:text-violet-300 [&::-webkit-details-marker]:hidden">
+                                                            {{ $item['count'] }} {{ $item['label'] }}
+                                                            <x-ui.icon name="chevron-down" class="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                                                        </summary>
+
+                                                        <ul class="mt-2 space-y-2 rounded-xl border border-slate-300/50 bg-white/60 p-3 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+                                                            @foreach ($item['rows'] as $row)
+                                                                @if ($item['key'] === 'updated')
+                                                                    <li class="space-y-0.5">
+                                                                        <p class="break-words text-rose-600 line-through decoration-rose-400/60 dark:text-rose-300">{{ $row['before'] }}</p>
+                                                                        <p class="break-words text-emerald-700 dark:text-emerald-300">{{ $row['after'] }}</p>
+                                                                        @if (($row['changes'] ?? []) !== [])
+                                                                            <p class="break-words text-[0.7rem] text-slate-500 dark:text-slate-400">{{ implode(' · ', $row['changes']) }}</p>
+                                                                        @endif
+                                                                    </li>
+                                                                @else
+                                                                    <li class="break-words">{{ $row }}</li>
+                                                                @endif
+                                                            @endforeach
+                                                        </ul>
+                                                    </details>
+                                                @else
+                                                    <span>{{ $item['count'] }} {{ $item['label'] }}</span>
+                                                @endif
+                                            @endforeach
+                                        </div>
                                     @elseif ($run->hasFailed())
                                         Import failed
                                     @else

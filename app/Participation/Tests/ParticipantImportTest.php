@@ -65,6 +65,37 @@ final class ParticipantImportTest extends TestCase
 
         $roster->assertOk();
         $roster->assertSee('data-slide-over-auto-open', false);
+        $roster->assertSee('data-close-on-escape', false);
+        $roster->assertSee('Chathuranga Ranasingh (Batch Thirty Seven) spouse: R.M.T Sooryamali');
+    }
+
+    #[Test]
+    public function when_a_participant_is_updated_then_the_run_records_the_before_and_after_details(): void
+    {
+        $this->batchForImport();
+        $user = User::factory()->superAdmin()->create();
+
+        $this->actingAs($user)->post(route('participants.import'), $this->csvUpload())->assertRedirect();
+
+        $this->actingAs($user)->post(route('participants.import'), [
+            'file_key' => $this->storeUploadedSpreadsheet(implode("\n", [
+                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,,,,NIC,Spouse name,',
+                ',Chathuranga Ranasinghe,Cos,"  EXCEL BATCH 37  ",0771111111,Yes,,,,933040186V,',
+            ])),
+            'file_name' => 'participants.csv',
+        ])->assertRedirect();
+
+        $run = ParticipantImportRun::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(1, $run->updated_count);
+        $this->assertCount(1, $run->updated_rows);
+
+        $updated = $run->updated_rows[0];
+
+        $this->assertStringContainsString('Chathuranga Ranasingh (Batch Thirty Seven)', $updated['before']);
+        $this->assertStringContainsString('Chathuranga Ranasinghe (Batch Thirty Seven)', $updated['after']);
+        $this->assertContains('Name Chathuranga Ranasingh → Chathuranga Ranasinghe', $updated['changes']);
+        $this->assertContains('Phone 0773370555 → 0771111111', $updated['changes']);
     }
 
     #[Test]
@@ -456,6 +487,8 @@ final class ParticipantImportTest extends TestCase
         $this->assertSame('participants.csv', $run->source_name);
         $this->assertSame($user->getKey(), $run->requested_by);
         $this->assertSame(1, $run->added_count);
+        $this->assertSame(['Chathuranga Ranasingh (Batch Thirty Seven) spouse: R.M.T Sooryamali'], $run->added_rows);
+        $this->assertSame([], $run->updated_rows);
         $this->assertSame('Chathuranga Ranasingh', $participant->name);
         $this->assertSame('nic:933040186V', $participant->import_key);
         $this->assertSame($batch->getKey(), $participant->batch_id);

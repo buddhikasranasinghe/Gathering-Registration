@@ -30,6 +30,8 @@ class ParticipantImportRunFactory extends Factory
             'skipped_count' => 0,
             'failure_reason' => null,
             'skipped_rows' => null,
+            'added_rows' => null,
+            'updated_rows' => null,
         ];
     }
 
