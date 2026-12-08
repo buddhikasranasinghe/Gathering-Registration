@@ -33,6 +33,7 @@ use App\Participation\IO\Http\Controllers\DeleteRelationController;
 use App\Participation\IO\Http\Controllers\DownloadFundTransferReceiptController;
 use App\Participation\IO\Http\Controllers\DownloadIssuedTicketController;
 use App\Participation\IO\Http\Controllers\DownloadPaymentSlipController;
+use App\Participation\IO\Http\Controllers\ExportParticipantsController;
 use App\Participation\IO\Http\Controllers\IssueTicketController;
 use App\Participation\IO\Http\Controllers\ParticipantController;
 use App\Participation\IO\Http\Controllers\ParticipantImportController;
@@ -88,6 +89,7 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:participants'])->group(function () {
     Route::get('/participants', ParticipantController::class)->name('participants.index');
+    Route::get('/participants/export', ExportParticipantsController::class)->name('participants.export');
     Route::get('/participants/{participant}', ShowParticipantController::class)->name('participants.show');
     Route::post('/participants/{participant}/attendance', UpdateAttendanceController::class)->name('participants.attendance.update');
     Route::post('/participants/{participant}/relations', StoreRelationController::class)->name('participants.relations.store');

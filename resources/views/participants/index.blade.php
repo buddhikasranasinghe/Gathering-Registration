@@ -5,6 +5,9 @@
         description="The gathering roster imported from spreadsheets and participant sign-ups."
     >
         <x-slot:actions>
+            @if ($canExport)
+                <x-ui.button :href="route('participants.export', request()->query())">Export</x-ui.button>
+            @endif
             @if ($canImport)
                 <x-ui.button data-slide-over-open="participant-import-panel">Import spreadsheet</x-ui.button>
             @endif
