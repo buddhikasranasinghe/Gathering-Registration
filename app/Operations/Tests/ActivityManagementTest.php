@@ -192,7 +192,108 @@ final class ActivityManagementTest extends TestCase
         $response->assertOk();
         $response->assertSee('Add activity');
         $response->assertSee('Allocated budget');
+        $response->assertSee('Organisers');
+        $response->assertSee('organiser_ids[]', false);
         $response->assertDontSee('name="kind"', false);
+    }
+
+    #[Test]
+    public function when_a_manager_opens_the_activities_index_then_the_create_activity_panel_is_available(): void
+    {
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('operations.activities.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-slide-over-open="activity-form"', false);
+        $response->assertSee('id="activity-form"', false);
+        $response->assertSee('id="activity-form-fields"', false);
+        $response->assertSee('organiser_ids[]', false);
+    }
+
+    #[Test]
+    public function when_a_manager_views_activities_then_each_row_has_an_edit_panel_trigger(): void
+    {
+        $activity = Activity::factory()->create(['name' => 'Lunch', 'budget_amount' => 42000]);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('operations.activities.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-activity-form-mode="edit"', false);
+        $response->assertSee('data-action="'.route('operations.activities.update', $activity).'"', false);
+        $response->assertSee('data-name="Lunch"', false);
+        $response->assertSee('data-budget="42000.00"', false);
+    }
+
+    #[Test]
+    public function when_an_activity_is_created_with_organisers_then_they_are_assigned(): void
+    {
+        $organiser = User::factory()->create();
+        $other = User::factory()->create();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->post(route('operations.activities.store'), [
+                'name' => 'Lunch',
+                'budget_amount' => 1000,
+                'organiser_ids' => [$organiser->id, $other->id],
+            ]);
+
+        $activity = Activity::query()->firstOrFail();
+
+        $response->assertRedirect(route('operations.activities.show', $activity));
+        $this->assertEqualsCanonicalizing(
+            [$organiser->id, $other->id],
+            $activity->organisers()->pluck('users.id')->all(),
+        );
+    }
+
+    #[Test]
+    public function when_an_unknown_organiser_is_selected_then_the_activity_is_not_created(): void
+    {
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->post(route('operations.activities.store'), [
+                'name' => 'Lunch',
+                'budget_amount' => 1000,
+                'organiser_ids' => [999999],
+            ]);
+
+        $response->assertSessionHasErrors('organiser_ids.0');
+        $this->assertSame(0, Activity::query()->count());
+    }
+
+    #[Test]
+    public function when_the_create_activity_form_is_invalid_then_the_panel_reopens_with_errors(): void
+    {
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->followingRedirects()
+            ->from(route('operations.activities.index'))
+            ->post(route('operations.activities.store'), []);
+
+        $response->assertOk();
+        $response->assertSee('data-slide-over-auto-open', false);
+        $response->assertSee('The name field is required.', false);
+    }
+
+    #[Test]
+    public function when_the_edit_activity_form_is_invalid_then_the_panel_reopens_for_that_activity(): void
+    {
+        $activity = Activity::factory()->create(['name' => 'Lunch']);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->followingRedirects()
+            ->from(route('operations.activities.index'))
+            ->patch(route('operations.activities.update', $activity), [
+                'name' => '',
+                'budget_amount' => '',
+                '_form_mode' => 'edit',
+                '_activity_id' => $activity->id,
+                'organiser_ids_present' => 1,
+            ]);
+
+        $response->assertOk();
+        $response->assertSee('data-slide-over-auto-open', false);
+        $response->assertSee('action="'.route('operations.activities.update', $activity).'"', false);
+        $response->assertSee('Save changes');
     }
 
     #[Test]
@@ -212,16 +313,38 @@ final class ActivityManagementTest extends TestCase
     }
 
     #[Test]
-    public function when_a_manager_opens_the_edit_page_then_the_current_budget_is_shown(): void
+    public function when_a_manager_opens_an_activity_with_the_edit_panel_then_the_current_budget_is_shown(): void
     {
         $activity = Activity::factory()->create(['budget_amount' => 42000]);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())
-            ->get(route('operations.activities.edit', $activity));
+            ->get(route('operations.activities.show', ['activity' => $activity, 'edit' => 1]));
 
         $response->assertOk();
-        $response->assertSee('Edit activity');
+        $response->assertSee('id="edit-activity"', false);
+        $response->assertSee('id="edit-activity-form"', false);
+        $response->assertSee('data-slide-over-auto-open', false);
+        $response->assertSee('Save changes');
         $response->assertSee('42000.00');
+    }
+
+    #[Test]
+    public function when_an_activity_is_updated_with_organisers_then_they_are_synced(): void
+    {
+        $activity = Activity::factory()->create(['name' => 'Lunch']);
+        $activity->organisers()->attach(User::factory()->create());
+        $newOrganiser = User::factory()->create();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->patch(route('operations.activities.update', $activity), [
+                'name' => 'Lunch',
+                'budget_amount' => 1000,
+                'organiser_ids_present' => 1,
+                'organiser_ids' => [$newOrganiser->id],
+            ]);
+
+        $response->assertRedirect(route('operations.activities.show', $activity));
+        $this->assertSame([$newOrganiser->id], $activity->organisers()->pluck('users.id')->all());
     }
 
     #[Test]

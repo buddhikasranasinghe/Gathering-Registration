@@ -9,7 +9,7 @@
         </div>
 
         @if ($canManage)
-            <x-ui.button :href="route('operations.activities.create')">Add activity</x-ui.button>
+            <x-ui.button type="button" data-slide-over-open="activity-form" data-activity-form-mode="create">Add activity</x-ui.button>
         @endif
     </div>
 
@@ -27,7 +27,7 @@
         <x-ui.glass-card padding="p-8 text-center">
             <p class="text-sm text-slate-600 dark:text-slate-400">No activities yet.</p>
             @if ($canManage)
-                <x-ui.button :href="route('operations.activities.create')" class="mt-4">Create the first activity</x-ui.button>
+                <x-ui.button type="button" data-slide-over-open="activity-form" data-activity-form-mode="create" class="mt-4">Create the first activity</x-ui.button>
             @endif
         </x-ui.glass-card>
     @else
@@ -78,7 +78,21 @@
                                 <td class="px-4 py-3 text-right">
                                     <a href="{{ route('operations.activities.show', $activity) }}" class="link text-sm">View</a>
                                     @if ($canManage)
-                                        <a href="{{ route('operations.activities.edit', $activity) }}" class="link ml-3 text-sm">Edit</a>
+                                        <button
+                                            type="button"
+                                            class="link ml-3 text-sm"
+                                            data-slide-over-open="activity-form"
+                                            data-activity-form-mode="edit"
+                                            data-action="{{ route('operations.activities.update', $activity) }}"
+                                            data-activity-id="{{ $activity->id }}"
+                                            data-name="{{ $activity->name }}"
+                                            data-scheduled-at="{{ $activity->scheduled_at?->toDateString() }}"
+                                            data-budget="{{ $activity->budget_amount }}"
+                                            data-agreed="{{ $activity->agreed_amount }}"
+                                            data-vendor-id="{{ $activity->vendor_id ?? 'new' }}"
+                                            data-notes="{{ $activity->notes }}"
+                                            data-organiser-ids="{{ $activity->organisers->pluck('id')->implode(',') }}"
+                                        >Edit</button>
                                     @endif
                                 </td>
                             </tr>
@@ -87,5 +101,44 @@
                 </table>
             </div>
         </section>
+    @endif
+
+    @if ($canManage)
+        @php
+            $formActivity = old('_activity_id')
+                ? $activities->firstWhere('id', (int) old('_activity_id'))
+                : null;
+            $formMode = $formActivity ? 'edit' : 'create';
+        @endphp
+
+        <x-ui.slide-over
+            id="activity-form"
+            :title="$formMode === 'edit' ? 'Edit activity' : 'Add activity'"
+            description="Allocate a budget, assign organisers and record what the committee agreed to spend."
+            :auto-open="$errors->any()"
+        >
+            <form
+                id="activity-form-fields"
+                method="POST"
+                action="{{ $formActivity ? route('operations.activities.update', $formActivity) : route('operations.activities.store') }}"
+                data-create-action="{{ route('operations.activities.store') }}"
+                class="space-y-5"
+            >
+                @csrf
+                <input type="hidden" name="_form_mode" value="{{ $formMode }}">
+                <input type="hidden" name="_activity_id" value="{{ $formActivity?->id }}">
+                @if ($formActivity)
+                    @method('PATCH')
+                @endif
+                @include('operations.activities._form', ['activity' => $formActivity])
+            </form>
+
+            <x-slot:footer>
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <x-ui.button type="button" variant="ghost" data-slide-over-close>Cancel</x-ui.button>
+                    <x-ui.button type="submit" form="activity-form-fields">{{ $formMode === 'edit' ? 'Save changes' : 'Create activity' }}</x-ui.button>
+                </div>
+            </x-slot:footer>
+        </x-ui.slide-over>
     @endif
 </x-layouts.app>

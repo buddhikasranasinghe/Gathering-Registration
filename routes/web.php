@@ -135,7 +135,6 @@ Route::middleware(['auth', 'duty.area:operations'])->prefix('operations')->name(
     Route::get('/activities/create', [ActivityController::class, 'create'])->name('activities.create');
     Route::post('/activities', [ActivityController::class, 'store'])->name('activities.store');
     Route::get('/activities/{activity}', [ActivityController::class, 'show'])->name('activities.show');
-    Route::get('/activities/{activity}/edit', [ActivityController::class, 'edit'])->name('activities.edit');
     Route::patch('/activities/{activity}', [ActivityController::class, 'update'])->name('activities.update');
     Route::patch('/activities/{activity}/organisers', [ActivityOrganiserController::class, 'update'])->name('activities.organisers.update');
     Route::patch('/activities/{activity}/completion', ToggleActivityCompletionController::class)->name('activities.completion.toggle');

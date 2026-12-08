@@ -40,6 +40,8 @@ class StoreActivityRequest extends FormRequest
             'vendor.phone' => ['nullable', 'string', 'max:30'],
             'vendor.notes' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'organiser_ids' => ['nullable', 'array'],
+            'organiser_ids.*' => ['integer', Rule::exists('users', 'id')],
         ];
     }
 

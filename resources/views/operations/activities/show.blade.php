@@ -63,7 +63,7 @@
                             {{ $activity->isCompleted() ? 'Mark as not completed' : 'Mark as completed' }}
                         </x-ui.button>
                     </form>
-                    <x-ui.button :href="route('operations.activities.edit', $activity)" variant="secondary">Edit activity</x-ui.button>
+                    <x-ui.button type="button" variant="secondary" data-slide-over-open="edit-activity">Edit activity</x-ui.button>
                 </div>
             @endif
         </div>
@@ -199,7 +199,7 @@
             @endif
 
             @if ($canManage)
-                <a href="{{ route('operations.activities.edit', $activity) }}" class="link mt-3 inline-block text-xs">Edit notes &rarr;</a>
+                <button type="button" data-slide-over-open="edit-activity" class="link mt-3 inline-block text-xs">Edit notes &rarr;</button>
             @endif
         </x-ui.glass-card>
     </div>
@@ -481,5 +481,28 @@
                 </div>
             </div>
         </dialog>
+    @endif
+
+    @if ($canManage)
+        <x-ui.slide-over
+            id="edit-activity"
+            title="Edit activity"
+            description="Update the budget, agreed amount, vendor, schedule or organisers."
+            :auto-open="$edit || old('_form') === 'activity-edit'"
+        >
+            <form id="edit-activity-form" method="POST" action="{{ route('operations.activities.update', $activity) }}" class="space-y-5">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="_form" value="activity-edit">
+                @include('operations.activities._form', ['activity' => $activity])
+            </form>
+
+            <x-slot:footer>
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <x-ui.button type="button" variant="ghost" data-slide-over-close>Cancel</x-ui.button>
+                    <x-ui.button type="submit" form="edit-activity-form">Save changes</x-ui.button>
+                </div>
+            </x-slot:footer>
+        </x-ui.slide-over>
     @endif
 </x-layouts.app>

@@ -13,7 +13,9 @@ use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\Vendor;
 use App\Operations\IO\Http\Requests\StoreActivityRequest;
 use App\Operations\IO\Http\Requests\UpdateActivityRequest;
+use App\Operations\UseCases\AssignActivityOrganisersUseCase;
 use App\Operations\UseCases\CreateActivityUseCase;
+use App\Operations\UseCases\Requests\AssignActivityOrganisersRequest as AssignOrganisers;
 use App\Operations\UseCases\Requests\CreateActivityRequest as CreateActivity;
 use App\Operations\UseCases\Requests\SaveActivityVendorRequest as SaveActivityVendor;
 use App\Operations\UseCases\Requests\UpdateActivityRequest as UpdateActivity;
@@ -36,12 +38,14 @@ class ActivityController extends Controller
 
         abort_unless($user->activeCanAccessOperations(), 403);
 
+        $canManage = $user->activeCanManageOperations();
+
         $activities = Activity::query()
-            ->with('vendor')
+            ->with(['vendor', 'organisers:id'])
             ->withSum('expenses', 'amount')
             ->withCount(['expenses', 'organisers'])
             ->when(
-                ! $user->activeCanManageOperations(),
+                ! $canManage,
                 fn (Builder $query) => $query->whereHas(
                     'organisers',
                     fn (Builder $organisers) => $organisers->whereKey($user->getKey()),
@@ -54,7 +58,9 @@ class ActivityController extends Controller
 
         return view('operations.activities.index', [
             'activities' => $activities,
-            'canManage' => $user->activeCanManageOperations(),
+            'canManage' => $canManage,
+            'users' => $canManage ? $this->assignableUsers() : collect(),
+            'vendors' => $canManage ? $this->vendors() : collect(),
             'incomingTransfers' => $transfers->pendingFor($user),
         ]);
     }
@@ -64,6 +70,7 @@ class ActivityController extends Controller
         abort_unless(request()->user()->activeCanManageOperations(), 403);
 
         return view('operations.activities.create', [
+            'users' => $this->assignableUsers(),
             'vendors' => $this->vendors(),
         ]);
     }
@@ -72,6 +79,7 @@ class ActivityController extends Controller
         StoreActivityRequest $request,
         SaveActivityVendorUseCase $saveActivityVendor,
         CreateActivityUseCase $createActivity,
+        AssignActivityOrganisersUseCase $assignOrganisers,
     ): RedirectResponse {
         $vendor = $saveActivityVendor->handle($this->activityVendorRequest($request));
 
@@ -83,6 +91,12 @@ class ActivityController extends Controller
             vendorId: $vendor?->getKey(),
             notes: $this->nullableString($request->input('notes')),
             createdBy: $request->user()->getKey(),
+        ));
+
+        $assignOrganisers->handle(new AssignOrganisers(
+            activity: $activity,
+            organiserIds: array_map('intval', (array) $request->input('organiser_ids', [])),
+            assignedBy: $request->user()->getKey(),
         ));
 
         return redirect()
@@ -114,6 +128,7 @@ class ActivityController extends Controller
         return view('operations.activities.show', [
             'activity' => $activity,
             'tab' => $this->tab($request),
+            'edit' => $request->boolean('edit'),
             'paymentHistory' => $this->paymentHistory($activity),
             'documentSizes' => $activity->documents
                 ->whereNull('activity_expense_id')
@@ -122,21 +137,12 @@ class ActivityController extends Controller
                 ]),
             'canManage' => $user->activeCanManageOperations(),
             'canEditPayments' => $user->activeCanWorkOnActivity($activity),
-            'users' => $user->activeCanManageOperations() ? $this->assignableUsers($activity) : collect(),
+            'users' => $user->activeCanManageOperations() ? $this->assignableUsers() : collect(),
+            'vendors' => $user->activeCanManageOperations() ? $this->vendors() : collect(),
             'activityFunds' => $activityFunds,
             'returnRecipients' => $transfers->returnRecipients()
                 ->reject(fn (User $recipient): bool => $recipient->is($user) && $user->activeDuty() !== Duty::Organiser)
                 ->values(),
-        ]);
-    }
-
-    public function edit(Activity $activity): View
-    {
-        abort_unless(request()->user()->activeCanManageOperations(), 403);
-
-        return view('operations.activities.edit', [
-            'activity' => $activity,
-            'vendors' => $this->vendors(),
         ]);
     }
 
@@ -145,6 +151,7 @@ class ActivityController extends Controller
         Activity $activity,
         SaveActivityVendorUseCase $saveActivityVendor,
         UpdateActivityUseCase $updateActivity,
+        AssignActivityOrganisersUseCase $assignOrganisers,
     ): RedirectResponse {
         $vendor = $saveActivityVendor->handle($this->activityVendorRequest($request));
 
@@ -157,6 +164,14 @@ class ActivityController extends Controller
             vendorId: $vendor?->getKey(),
             notes: $this->nullableString($request->input('notes')),
         ));
+
+        if ($request->boolean('organiser_ids_present')) {
+            $assignOrganisers->handle(new AssignOrganisers(
+                activity: $activity,
+                organiserIds: array_map('intval', (array) $request->input('organiser_ids', [])),
+                assignedBy: $request->user()->getKey(),
+            ));
+        }
 
         return redirect()
             ->route('operations.activities.show', $activity)
@@ -236,7 +251,7 @@ class ActivityController extends Controller
     /**
      * @return Collection<int, User>
      */
-    private function assignableUsers(Activity $activity): Collection
+    private function assignableUsers(): Collection
     {
         return User::query()
             ->with(['roles:id,name', 'batch:id,name'])

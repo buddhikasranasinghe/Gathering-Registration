@@ -51,7 +51,7 @@ final class ActivityVendorTest extends TestCase
         $activity = Activity::factory()->create(['vendor_id' => $vendor->id]);
 
         $response = $this->actingAs(User::factory()->superAdmin()->create())
-            ->get(route('operations.activities.edit', $activity));
+            ->get(route('operations.activities.show', $activity));
 
         $response->assertOk();
         $response->assertSee('value="'.$vendor->id.'"', false);

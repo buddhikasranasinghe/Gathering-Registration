@@ -423,6 +423,83 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    document.querySelectorAll('[data-activity-form-mode]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            const form = document.getElementById('activity-form-fields');
+
+            if (! form) {
+                return;
+            }
+
+            const isEdit = trigger.dataset.activityFormMode === 'edit';
+            const title = document.getElementById('activity-form-title');
+            const submit = document.querySelector('button[form="activity-form-fields"]');
+            const method = form.querySelector('input[name="_method"]');
+            const modeInput = form.querySelector('input[name="_form_mode"]');
+            const activityInput = form.querySelector('input[name="_activity_id"]');
+
+            if (title) {
+                title.textContent = isEdit ? 'Edit activity' : 'Add activity';
+            }
+
+            if (submit) {
+                submit.textContent = isEdit ? 'Save changes' : 'Create activity';
+            }
+
+            if (modeInput) {
+                modeInput.value = isEdit ? 'edit' : 'create';
+            }
+
+            if (activityInput) {
+                activityInput.value = isEdit ? (trigger.dataset.activityId ?? '') : '';
+            }
+
+            if (isEdit) {
+                form.action = trigger.dataset.action ?? form.action;
+
+                if (! method) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = '_method';
+                    input.value = 'PATCH';
+                    form.prepend(input);
+                }
+            } else {
+                form.action = form.dataset.createAction ?? form.action;
+                method?.remove();
+            }
+
+            const setField = (id, value) => {
+                const field = document.getElementById(id);
+
+                if (field) {
+                    field.value = value;
+                }
+            };
+
+            setField('name', isEdit ? (trigger.dataset.name ?? '') : '');
+            setField('scheduled_at', isEdit ? (trigger.dataset.scheduledAt ?? '') : '');
+            setField('budget_amount', isEdit ? (trigger.dataset.budget ?? '') : '');
+            setField('agreed_amount', isEdit ? (trigger.dataset.agreed ?? '') : '');
+            setField('notes', isEdit ? (trigger.dataset.notes ?? '') : '');
+
+            const vendor = document.getElementById('vendor_id');
+
+            if (vendor) {
+                vendor.value = isEdit ? (trigger.dataset.vendorId ?? 'new') : 'new';
+                vendor.dispatchEvent(new Event('change'));
+            }
+
+            const organiserIds = isEdit
+                ? (trigger.dataset.organiserIds ?? '').split(',').filter((id) => id !== '').map(Number)
+                : [];
+
+            form.querySelectorAll('input[name="organiser_ids[]"]').forEach((checkbox) => {
+                checkbox.checked = organiserIds.includes(Number(checkbox.value));
+            });
+        });
+    });
+
     const paymentDialog = document.getElementById('payment-detail');
 
     if (paymentDialog) {
