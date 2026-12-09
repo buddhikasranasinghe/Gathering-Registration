@@ -6,7 +6,7 @@
     >
         <x-slot:actions>
             @if ($canExport)
-                <x-ui.button :href="route('participants.export', request()->query())">Export</x-ui.button>
+                <x-ui.button :href="route('participants.export', request()->query())" data-export-trigger>Export</x-ui.button>
             @endif
             @if ($canImport)
                 <x-ui.button data-slide-over-open="participant-import-panel">Import spreadsheet</x-ui.button>

@@ -581,6 +581,76 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    document.querySelectorAll('[data-export-trigger]').forEach((trigger) => {
+        trigger.addEventListener('click', async (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+
+            event.preventDefault();
+
+            if (trigger.dataset.exportBusy === 'true') {
+                return;
+            }
+
+            const href = trigger.getAttribute('href');
+
+            if (! href) {
+                return;
+            }
+
+            const original = trigger.innerHTML;
+
+            trigger.dataset.exportBusy = 'true';
+            trigger.setAttribute('aria-busy', 'true');
+            trigger.setAttribute('aria-disabled', 'true');
+            trigger.classList.add('pointer-events-none', 'opacity-70');
+            trigger.innerHTML = '<span class="submit-spinner" aria-hidden="true"></span> Exporting…';
+
+            const showError = (message) => {
+                trigger.parentElement?.querySelector('[data-export-error]')?.remove();
+
+                const error = document.createElement('span');
+                error.dataset.exportError = '';
+                error.className = 'text-xs font-medium text-rose-600 dark:text-rose-300';
+                error.textContent = message;
+                trigger.after(error);
+
+                window.setTimeout(() => error.remove(), 8000);
+            };
+
+            try {
+                const response = await fetch(href);
+
+                if (! response.ok) {
+                    throw new Error(`Export failed with status ${response.status}`);
+                }
+
+                const blob = await response.blob();
+                const disposition = response.headers.get('Content-Disposition') ?? '';
+                const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? 'participants-export.xlsx';
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            } catch (error) {
+                console.error(error);
+                showError('The export could not be downloaded. Please try again.');
+            } finally {
+                trigger.innerHTML = original;
+                trigger.dataset.exportBusy = 'false';
+                trigger.removeAttribute('aria-busy');
+                trigger.removeAttribute('aria-disabled');
+                trigger.classList.remove('pointer-events-none', 'opacity-70');
+            }
+        });
+    });
+
     const paymentDialog = document.getElementById('payment-detail');
 
     if (paymentDialog) {

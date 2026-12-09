@@ -321,6 +321,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($participant->name);
         $response->assertSee('data-slide-over-open="participant-import-panel"', false);
+        $response->assertSee('data-export-trigger', false);
         $response->assertSee('Import spreadsheet');
         $response->assertSee('Import history');
         $response->assertDontSee('Back to home');
