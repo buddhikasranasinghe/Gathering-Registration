@@ -295,6 +295,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 panel.hidden = panel.dataset.panel !== name;
             });
 
+            if (group.dataset.tabsTrackUrl === 'false') {
+                return;
+            }
+
             const url = new URL(window.location.href);
             url.searchParams.set('tab', name);
             window.history.replaceState(null, '', url);
@@ -515,6 +519,65 @@ document.addEventListener('DOMContentLoaded', () => {
             form.querySelectorAll('input[name="organiser_ids[]"]').forEach((checkbox) => {
                 checkbox.checked = organiserIds.includes(Number(checkbox.value));
             });
+        });
+    });
+
+    document.querySelectorAll('[data-allocation-type-form-mode]').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+            const form = document.getElementById('allocation-type-form-fields');
+
+            if (! form) {
+                return;
+            }
+
+            const isEdit = trigger.dataset.allocationTypeFormMode === 'edit';
+            const title = document.getElementById('allocation-type-form-title');
+            const submit = document.querySelector('button[form="allocation-type-form-fields"]');
+            const method = form.querySelector('input[name="_method"]');
+            const modeInput = form.querySelector('input[name="_form_mode"]');
+            const allocationTypeInput = form.querySelector('input[name="_allocation_type_id"]');
+
+            if (title) {
+                title.textContent = isEdit ? 'Edit allocation type' : 'Add allocation type';
+            }
+
+            if (submit) {
+                submit.textContent = isEdit ? 'Save changes' : 'Create allocation type';
+            }
+
+            if (modeInput) {
+                modeInput.value = isEdit ? 'edit' : 'create';
+            }
+
+            if (allocationTypeInput) {
+                allocationTypeInput.value = isEdit ? (trigger.dataset.allocationTypeId ?? '') : '';
+            }
+
+            if (isEdit) {
+                form.action = trigger.dataset.action ?? form.action;
+
+                if (! method) {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = '_method';
+                    input.value = 'PATCH';
+                    form.prepend(input);
+                }
+            } else {
+                form.action = form.dataset.createAction ?? form.action;
+                method?.remove();
+            }
+
+            const setField = (id, value) => {
+                const field = document.getElementById(id);
+
+                if (field) {
+                    field.value = value;
+                }
+            };
+
+            setField('name', isEdit ? (trigger.dataset.name ?? '') : '');
+            setField('per_attendee_quantity', isEdit ? (trigger.dataset.perAttendee ?? '1') : '1');
         });
     });
 

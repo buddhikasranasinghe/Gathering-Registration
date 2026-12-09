@@ -43,6 +43,22 @@
             <path d="M8 14.5h2M14 14.5h2M8 17.5h2" />
             @break
 
+        @case('allocations')
+            <path d="M4 7.5h16v2.8a2.7 2.7 0 0 0 0 5.4v2.8H4v-2.8a2.7 2.7 0 0 0 0-5.4V7.5Z" />
+            <path d="M14.5 7.5v3M14.5 13.5v3" />
+            @break
+
+        @case('ticket')
+            <path d="M4 6.5h16v3a2.5 2.5 0 0 0 0 5v3H4v-3a2.5 2.5 0 0 0 0-5v-3Z" />
+            <path d="M14.5 6.5v11" />
+            @break
+
+        @case('info')
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M12 11v5.5" />
+            <path d="M12 7.5h.01" />
+            @break
+
         @case('users')
             <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
             <path d="M4.5 20.5v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1" />

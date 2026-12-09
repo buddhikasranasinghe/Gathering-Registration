@@ -63,6 +63,18 @@
             </x-ui.sidebar-link>
         @endif
 
+        @if ($user->activeCanAccessAllocations())
+            <x-ui.sidebar-link :href="route('allocations.types.index')" icon="allocations" :active="request()->routeIs('allocations.types.*')">
+                Allocations
+            </x-ui.sidebar-link>
+        @endif
+
+        @if ($user->activeCanViewIssuedTickets())
+            <x-ui.sidebar-link :href="route('allocations.tickets.index')" icon="ticket" :active="request()->routeIs('allocations.tickets.*')">
+                Issued tickets
+            </x-ui.sidebar-link>
+        @endif
+
         @if ($user->activeCanViewAdmin())
             <x-ui.sidebar-link :href="route('users.index')" icon="users" :active="request()->routeIs('users.*')">
                 Users

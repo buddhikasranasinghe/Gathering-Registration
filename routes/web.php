@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Allocations\IO\Http\Controllers\AllocationTypeController;
+use App\Allocations\IO\Http\Controllers\IssuedTicketController;
 use App\Audit\IO\Http\Controllers\AuditLogController;
 use App\Identity\IO\Http\Controllers\Auth\LoginController;
 use App\Identity\IO\Http\Controllers\Auth\LogoutController;
@@ -130,6 +132,19 @@ Route::middleware('auth')->group(function () {
         ->name('fund-transfers.cancel');
     Route::get('/fund-transfers/{fundTransfer}/receipt', DownloadFundTransferReceiptController::class)
         ->name('fund-transfers.receipt');
+});
+
+Route::middleware(['auth', 'role:super_admin|main_treasurer', 'duty.area:allocations'])->prefix('allocations')->name('allocations.')->group(function () {
+    Route::get('/types', [AllocationTypeController::class, 'index'])->name('types.index');
+    Route::get('/types/create', [AllocationTypeController::class, 'create'])->name('types.create');
+    Route::post('/types', [AllocationTypeController::class, 'store'])->name('types.store');
+    Route::get('/types/{allocationType}/edit', [AllocationTypeController::class, 'edit'])->name('types.edit');
+    Route::patch('/types/{allocationType}', [AllocationTypeController::class, 'update'])->name('types.update');
+    Route::patch('/types/{allocationType}/toggle', [AllocationTypeController::class, 'toggle'])->name('types.toggle');
+});
+
+Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:tickets'])->prefix('allocations')->name('allocations.')->group(function () {
+    Route::get('/tickets', [IssuedTicketController::class, 'index'])->name('tickets.index');
 });
 
 Route::middleware(['auth', 'duty.area:operations'])->prefix('operations')->name('operations.')->group(function () {

@@ -134,6 +134,20 @@
                         </a>
                     @endif
 
+                    @if ($user->activeCanAccessAllocations())
+                        <a href="{{ route('allocations.types.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Allocations</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+
+                    @if ($user->activeCanViewIssuedTickets())
+                        <a href="{{ route('allocations.tickets.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
+                            <span>Issued tickets</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    @endif
+
                     @if ($user->activeCanViewAdmin())
                         <a href="{{ route('users.index') }}" class="glass-soft flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:text-violet-700 dark:text-slate-200 dark:hover:text-violet-200">
                             <span>Users</span>

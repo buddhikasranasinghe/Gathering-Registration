@@ -425,6 +425,30 @@ class User extends Authenticatable
         };
     }
 
+    /**
+     * Whether the active view can manage ticket allocation entitlements.
+     */
+    public function activeCanAccessAllocations(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer => true,
+            Duty::BatchTreasurer, Duty::Organiser => false,
+        };
+    }
+
+    /**
+     * Whether the active view can browse issued tickets.
+     */
+    public function activeCanViewIssuedTickets(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer, Duty::BatchTreasurer => true,
+            Duty::Organiser => false,
+        };
+    }
+
     public function activeCanWorkOnActivity(Activity $activity): bool
     {
         return $this->activeCanManageOperations() || $activity->hasOrganiser($this);
@@ -445,6 +469,8 @@ class User extends Authenticatable
             'participants' => $this->activeCanManageParticipants(),
             'treasury' => $this->activeCanViewTreasury(),
             'operations' => $this->activeCanAccessOperations(),
+            'allocations' => $this->activeCanAccessAllocations(),
+            'tickets' => $this->activeCanViewIssuedTickets(),
             default => false,
         };
     }
