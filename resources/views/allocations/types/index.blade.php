@@ -20,7 +20,7 @@
         @forelse ($allocationTypes as $allocationType)
             @php
                 $needed = $allocationType->entitlementFor($breakdown['coveredPeople']);
-                $issued = $allocationType->entitlementFor($breakdown['issuedPeople']);
+                $issued = $breakdown['issued'][$allocationType->id]['total'] ?? 0;
                 $remaining = max(0, $needed - $issued);
                 $progress = $needed > 0 ? min(100, (int) round($issued / $needed * 100)) : ($issued > 0 ? 100 : 0);
             @endphp
@@ -105,7 +105,7 @@
     @foreach ($allocationTypes as $allocationType)
         @php
             $totalNeeded = $allocationType->entitlementFor($breakdown['coveredPeople']);
-            $totalIssued = $allocationType->entitlementFor($breakdown['issuedPeople']);
+            $totalIssued = $breakdown['issued'][$allocationType->id]['total'] ?? 0;
         @endphp
 
         <x-ui.slide-over
@@ -216,7 +216,11 @@
                             {{ number_format($totalIssued) }}
                         </p>
                         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            Handed out at the counter so far. Nothing has been issued yet.
+                            @if ($totalIssued > 0)
+                                Handed out at the counter so far.
+                            @else
+                                Nothing has been issued yet.
+                            @endif
                         </p>
                     </div>
 
@@ -230,7 +234,7 @@
                             @forelse ($breakdown['rows'] as $row)
                                 @php
                                     $rowNeeded = $allocationType->entitlementFor($row['people']);
-                                    $rowIssued = $allocationType->entitlementFor($row['issuedPeople']);
+                                    $rowIssued = $breakdown['issued'][$allocationType->id]['batches'][$row['batchId'] === null ? 'unassigned' : (string) $row['batchId']] ?? 0;
                                     $rowRemaining = max(0, $rowNeeded - $rowIssued);
                                 @endphp
 

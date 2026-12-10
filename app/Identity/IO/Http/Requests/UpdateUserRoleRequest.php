@@ -36,6 +36,7 @@ class UpdateUserRoleRequest extends FormRequest
                 Rule::in([
                     UserRole::MainTreasurer->value,
                     UserRole::Admin->value,
+                    UserRole::Counter->value,
                 ]),
             ],
         ];

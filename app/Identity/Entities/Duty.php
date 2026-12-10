@@ -9,6 +9,7 @@ enum Duty: string
     case MainTreasurer = 'main_treasurer';
     case BatchTreasurer = 'batch_treasurer';
     case Organiser = 'organiser';
+    case Counter = 'counter';
 
     /**
      * Session value used for the account role view.
@@ -24,6 +25,7 @@ enum Duty: string
             self::MainTreasurer => UserRole::MainTreasurer->label(),
             self::BatchTreasurer => UserRole::Admin->label(),
             self::Organiser => 'Organiser',
+            self::Counter => UserRole::Counter->label(),
         };
     }
 
@@ -36,6 +38,7 @@ enum Duty: string
             self::MainTreasurer => UserRole::MainTreasurer,
             self::BatchTreasurer => UserRole::Admin,
             self::Organiser => UserRole::User,
+            self::Counter => UserRole::Counter,
         };
     }
 

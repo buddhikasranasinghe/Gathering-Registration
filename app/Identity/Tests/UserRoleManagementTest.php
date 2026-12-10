@@ -11,6 +11,7 @@ use App\Participation\Entities\Batch;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Spatie\Permission\Models\Role;
 
 final class UserRoleManagementTest extends TestCase
 {
@@ -121,6 +122,22 @@ final class UserRoleManagementTest extends TestCase
         );
 
         $this->assertRolesWereUpdated($response, $user, [UserRole::SuperAdmin], 'Super Admin');
+    }
+
+    #[Test]
+    public function when_the_counter_role_row_is_missing_then_assigning_it_still_works(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $user = User::factory()->for(Batch::factory())->create();
+
+        Role::query()->where('name', UserRole::Counter->value)->delete();
+
+        $response = $this->actingAs($superAdmin)->patch(
+            route('users.role.update', $user),
+            $this->payloadFor([UserRole::Counter]),
+        );
+
+        $this->assertRolesWereUpdated($response, $user, [UserRole::Counter], 'Counter');
     }
 
     #[Test]
@@ -309,6 +326,7 @@ final class UserRoleManagementTest extends TestCase
             'promote a user' => [UserRole::User, [UserRole::Admin], 'Treasurer'],
             'demote a treasurer' => [UserRole::Admin, [UserRole::User], 'User'],
             'promote a user to main treasurer' => [UserRole::User, [UserRole::MainTreasurer], 'Main Treasurer'],
+            'promote a user to counter' => [UserRole::User, [UserRole::Counter], 'Counter'],
             'promote a treasurer to main treasurer' => [UserRole::Admin, [UserRole::MainTreasurer], 'Main Treasurer'],
             'demote a main treasurer to treasurer' => [UserRole::MainTreasurer, [UserRole::Admin], 'Treasurer'],
             'promote a user to super admin' => [UserRole::User, [UserRole::SuperAdmin], 'Super Admin'],
@@ -401,6 +419,7 @@ final class UserRoleManagementTest extends TestCase
             'name="treasurer_roles[]"',
             'value="'.UserRole::MainTreasurer->value.'"',
             'value="'.UserRole::Admin->value.'"',
+            'value="'.UserRole::Counter->value.'"',
             'Save roles',
         ], false);
     }

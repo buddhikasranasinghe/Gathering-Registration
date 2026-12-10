@@ -1616,3 +1616,105 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-qr-open]').forEach((trigger) => {
+        const dialog = document.getElementById(trigger.dataset.qrOpen);
+
+        if (! (dialog instanceof HTMLDialogElement)) {
+            return;
+        }
+
+        const video = dialog.querySelector('[data-qr-video]');
+        const errorBox = dialog.querySelector('[data-qr-error]');
+        const ticketInput = document.querySelector('[data-counter-ticket-input]');
+        let scanner = null;
+
+        const showError = (message) => {
+            if (! errorBox) {
+                return;
+            }
+
+            errorBox.textContent = message;
+            errorBox.classList.remove('hidden');
+        };
+
+        const stopScanner = () => {
+            scanner?.stop();
+            scanner?.destroy();
+            scanner = null;
+        };
+
+        const extractTicketNumber = (text) => {
+            try {
+                const url = new URL(text);
+                const match = url.pathname.match(/\/tickets\/([^/]+)\/verify/);
+
+                if (match) {
+                    return decodeURIComponent(match[1]);
+                }
+            } catch {
+                // Not a URL, so treat the scanned text as the ticket number.
+            }
+
+            return text.trim();
+        };
+
+        const handleScan = (result) => {
+            const text = typeof result === 'string' ? result : result?.data;
+
+            if (! text) {
+                return;
+            }
+
+            stopScanner();
+            dialog.close();
+
+            if (ticketInput) {
+                ticketInput.value = extractTicketNumber(text);
+                ticketInput.form?.requestSubmit();
+            }
+        };
+
+        trigger.addEventListener('click', async () => {
+            errorBox?.classList.add('hidden');
+
+            if (! video) {
+                return;
+            }
+
+            dialog.showModal();
+
+            try {
+                const { default: QrScanner } = await import('qr-scanner');
+
+                if (! dialog.open) {
+                    return;
+                }
+
+                scanner = new QrScanner(video, handleScan, {
+                    highlightScanRegion: true,
+                    returnDetailedScanResult: true,
+                });
+
+                await scanner.start();
+            } catch (error) {
+                console.error(error);
+                showError('The camera could not be started. Allow camera access and try again.');
+            }
+        });
+
+        dialog.querySelectorAll('[data-qr-close]').forEach((button) => {
+            button.addEventListener('click', () => dialog.close());
+        });
+
+        dialog.addEventListener('close', stopScanner);
+        dialog.addEventListener('cancel', stopScanner);
+
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                dialog.close();
+            }
+        });
+    });
+});

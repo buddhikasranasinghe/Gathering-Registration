@@ -63,6 +63,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * Indicate that the user is a counter.
+     */
+    public function counter(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Counter,
+        ]);
+    }
+
+    /**
      * Indicate that the user is a super administrator.
      */
     public function superAdmin(): static

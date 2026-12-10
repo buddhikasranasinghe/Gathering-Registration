@@ -85,12 +85,18 @@ final class DutySwitchVerificationSeeder extends Seeder
             roles: [UserRole::Admin],
         );
 
+        $counter = $this->user(
+            name: 'Duty Switch — Counter',
+            email: 'duty.counter@example.test',
+            role: UserRole::Counter,
+        );
+
         $allDuties = $this->user(
             name: 'Duty Switch — All Duties',
             email: 'duty.all@example.test',
             role: UserRole::SuperAdmin,
             batch: $batch40,
-            roles: [UserRole::SuperAdmin, UserRole::MainTreasurer, UserRole::Admin],
+            roles: [UserRole::SuperAdmin, UserRole::MainTreasurer, UserRole::Admin, UserRole::Counter],
         );
 
         $operationsOnly = Activity::query()->firstOrCreate(

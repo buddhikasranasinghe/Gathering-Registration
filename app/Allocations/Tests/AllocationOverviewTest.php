@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Allocations\Tests;
 
+use App\Allocations\Entities\AllocationIssue;
 use App\Allocations\Entities\AllocationType;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\Duty;
@@ -162,6 +163,58 @@ final class AllocationOverviewTest extends TestCase
         $response->assertSee('data-batch-people="0"', false);
         $response->assertSee('data-batch-tickets="1"', false);
         $response->assertSee('data-batch-needed="0"', false);
+    }
+
+    #[Test]
+    public function when_allocation_units_are_issued_then_the_card_shows_issued_and_remaining(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $allocationType = AllocationType::factory()->create(['per_attendee_quantity' => 2]);
+
+        $holder = Participant::factory()->create();
+        Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create();
+        $ticket = $this->ticketFor($holder);
+
+        AllocationIssue::factory()->create([
+            'issued_ticket_id' => $ticket->id,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 3,
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.types.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-needed="4"', false);
+        $response->assertSee('data-issued="3"', false);
+        $response->assertSee('data-remaining="1"', false);
+        $response->assertSee('data-batch-issued="3"', false);
+        $response->assertSee('data-batch-remaining="1"', false);
+        $response->assertSee('data-breakdown-issued-total="3"', false);
+    }
+
+    #[Test]
+    public function when_the_issued_ticket_is_deactivated_then_its_issued_units_are_ignored(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $allocationType = AllocationType::factory()->create(['per_attendee_quantity' => 2]);
+
+        $ticket = IssuedTicket::factory()->deactivated()->create();
+
+        AllocationIssue::factory()->create([
+            'issued_ticket_id' => $ticket->id,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 2,
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.types.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-needed="0"', false);
+        $response->assertSee('data-issued="0"', false);
     }
 
     #[Test]

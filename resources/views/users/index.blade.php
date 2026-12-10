@@ -178,6 +178,16 @@
                                                                 >
                                                                 Treasurer{{ $user->batch ? ' — '.$user->batch->name : '' }}
                                                             </label>
+
+                                                            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="treasurer_roles[]"
+                                                                    value="{{ \App\Identity\Entities\UserRole::Counter->value }}"
+                                                                    @checked($user->hasRoleValue(\App\Identity\Entities\UserRole::Counter))
+                                                                >
+                                                                Counter
+                                                            </label>
                                                         </div>
 
                                                         @if ($user->batch === null)

@@ -9,6 +9,7 @@ enum UserRole: string
     case SuperAdmin = 'super_admin';
     case MainTreasurer = 'main_treasurer';
     case Admin = 'admin';
+    case Counter = 'counter';
     case User = 'user';
 
     /**
@@ -20,7 +21,8 @@ enum UserRole: string
             self::SuperAdmin => 0,
             self::MainTreasurer => 1,
             self::Admin => 2,
-            self::User => 3,
+            self::Counter => 3,
+            self::User => 4,
         };
     }
 
@@ -31,7 +33,7 @@ enum UserRole: string
      */
     public static function primaryFor(array $roles): self
     {
-        foreach ([self::SuperAdmin, self::MainTreasurer, self::Admin] as $role) {
+        foreach ([self::SuperAdmin, self::MainTreasurer, self::Admin, self::Counter] as $role) {
             if (in_array($role, $roles, true)) {
                 return $role;
             }
@@ -49,6 +51,7 @@ enum UserRole: string
             self::SuperAdmin => 'Super Admin',
             self::MainTreasurer => 'Main Treasurer',
             self::Admin => 'Treasurer',
+            self::Counter => 'Counter',
             self::User => 'User',
         };
     }

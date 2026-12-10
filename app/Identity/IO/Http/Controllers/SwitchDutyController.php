@@ -46,6 +46,7 @@ class SwitchDutyController extends Controller
                 ? route('treasury.batches.show', $user->batch_id)
                 : route('participants.index'),
             Duty::Organiser => route('operations.activities.index'),
+            Duty::Counter => route('allocations.counter.index'),
         };
     }
 }

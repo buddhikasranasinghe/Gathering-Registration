@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Allocations\IO\Http\Controllers\AllocationTypeController;
+use App\Allocations\IO\Http\Controllers\CounterController;
 use App\Allocations\IO\Http\Controllers\IssuedTicketController;
 use App\Audit\IO\Http\Controllers\AuditLogController;
 use App\Identity\IO\Http\Controllers\Auth\LoginController;
@@ -145,6 +146,11 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer', 'duty.area:allocat
 
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:tickets'])->prefix('allocations')->name('allocations.')->group(function () {
     Route::get('/tickets', [IssuedTicketController::class, 'index'])->name('tickets.index');
+});
+
+Route::middleware(['auth', 'role:super_admin|counter', 'duty.area:counter'])->prefix('allocations')->name('allocations.')->group(function () {
+    Route::get('/counter', [CounterController::class, 'index'])->name('counter.index');
+    Route::post('/counter', [CounterController::class, 'store'])->name('counter.store');
 });
 
 Route::middleware(['auth', 'duty.area:operations'])->prefix('operations')->name('operations.')->group(function () {

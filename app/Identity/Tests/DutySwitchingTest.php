@@ -120,6 +120,19 @@ final class DutySwitchingTest extends TestCase
     }
 
     #[Test]
+    public function switching_to_counter_lands_on_the_counter(): void
+    {
+        $user = User::factory()->counter()->create();
+
+        $response = $this->actingAs($user)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->post(route('duty.switch'), ['duty' => Duty::Counter->value]);
+
+        $response->assertRedirect(route('allocations.counter.index'));
+        $response->assertSessionHas('active_duty', Duty::Counter->value);
+    }
+
+    #[Test]
     public function switching_to_a_duty_the_user_does_not_hold_is_forbidden(): void
     {
         $user = User::factory()->create();

@@ -75,6 +75,12 @@
             </x-ui.sidebar-link>
         @endif
 
+        @if ($user->activeCanIssueAllocations())
+            <x-ui.sidebar-link :href="route('allocations.counter.index')" icon="scan" :active="request()->routeIs('allocations.counter.*')">
+                Counter
+            </x-ui.sidebar-link>
+        @endif
+
         @if ($user->activeCanViewAdmin())
             <x-ui.sidebar-link :href="route('users.index')" icon="users" :active="request()->routeIs('users.*')">
                 Users

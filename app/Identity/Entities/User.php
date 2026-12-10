@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'nickname', 'email', 'password', 'role', 'batch_id'])]
@@ -175,7 +176,7 @@ class User extends Authenticatable
 
         try {
             $this->syncRoles(array_map(
-                static fn (UserRole $role): string => $role->value,
+                static fn (UserRole $role): Role => Role::findOrCreate($role->value, config('auth.defaults.guard')),
                 $roles,
             ));
 
@@ -291,6 +292,10 @@ class User extends Authenticatable
             $duties[] = Duty::BatchTreasurer;
         }
 
+        if ($this->hasRoleValue(UserRole::Counter)) {
+            $duties[] = Duty::Counter;
+        }
+
         if ($this->organisedActivities()->exists()) {
             $duties[] = Duty::Organiser;
         }
@@ -398,7 +403,7 @@ class User extends Authenticatable
         return match ($this->activeDuty()) {
             null => $this->isSuperAdmin(),
             Duty::MainTreasurer, Duty::BatchTreasurer => true,
-            Duty::Organiser => false,
+            Duty::Organiser, Duty::Counter => false,
         };
     }
 
@@ -412,7 +417,7 @@ class User extends Authenticatable
         return match ($this->activeDuty()) {
             null => $this->isSuperAdmin(),
             Duty::MainTreasurer, Duty::Organiser => true,
-            Duty::BatchTreasurer => false,
+            Duty::BatchTreasurer, Duty::Counter => false,
         };
     }
 
@@ -421,7 +426,7 @@ class User extends Authenticatable
         return match ($this->activeDuty()) {
             null => $this->isSuperAdmin(),
             Duty::MainTreasurer => true,
-            Duty::BatchTreasurer, Duty::Organiser => false,
+            Duty::BatchTreasurer, Duty::Organiser, Duty::Counter => false,
         };
     }
 
@@ -433,7 +438,7 @@ class User extends Authenticatable
         return match ($this->activeDuty()) {
             null => $this->isSuperAdmin(),
             Duty::MainTreasurer => true,
-            Duty::BatchTreasurer, Duty::Organiser => false,
+            Duty::BatchTreasurer, Duty::Organiser, Duty::Counter => false,
         };
     }
 
@@ -445,7 +450,19 @@ class User extends Authenticatable
         return match ($this->activeDuty()) {
             null => $this->isSuperAdmin(),
             Duty::MainTreasurer, Duty::BatchTreasurer => true,
-            Duty::Organiser => false,
+            Duty::Organiser, Duty::Counter => false,
+        };
+    }
+
+    /**
+     * Whether the active view can issue allocations at the counter.
+     */
+    public function activeCanIssueAllocations(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::Counter => true,
+            Duty::MainTreasurer, Duty::BatchTreasurer, Duty::Organiser => false,
         };
     }
 
@@ -471,6 +488,7 @@ class User extends Authenticatable
             'operations' => $this->activeCanAccessOperations(),
             'allocations' => $this->activeCanAccessAllocations(),
             'tickets' => $this->activeCanViewIssuedTickets(),
+            'counter' => $this->activeCanIssueAllocations(),
             default => false,
         };
     }
