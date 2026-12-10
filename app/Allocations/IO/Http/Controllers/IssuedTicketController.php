@@ -18,9 +18,13 @@ class IssuedTicketController extends Controller
         $user = $request->user();
 
         $filters = $tickets->filters($request);
+        $ticketsPage = $tickets->tickets($user, $filters);
+        $allocationTypes = $tickets->allocationTypes();
 
         return view('allocations.tickets.index', [
-            'tickets' => $tickets->tickets($user, $filters),
+            'tickets' => $ticketsPage,
+            'allocationTypes' => $allocationTypes,
+            'issuesByTicket' => $tickets->issuesByTicket($ticketsPage, $allocationTypes),
             'filters' => $filters,
         ]);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Allocations\Tests;
 
+use App\Allocations\Entities\AllocationIssue;
 use App\Allocations\Entities\AllocationType;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\Duty;
@@ -12,6 +13,7 @@ use App\Operations\Entities\Activity;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
+use App\Participation\Entities\ParticipantRelation;
 use PHPUnit\Framework\Attributes\Test;
 
 final class IssuedTicketListTest extends TestCase
@@ -134,12 +136,12 @@ final class IssuedTicketListTest extends TestCase
     }
 
     #[Test]
-    public function when_a_ticket_is_listed_then_allocation_types_are_not_shown_in_the_table(): void
+    public function when_a_ticket_is_listed_then_the_table_only_shows_ticket_details(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();
         AllocationType::factory()->create(['name' => 'Morning Snack', 'per_attendee_quantity' => 2]);
 
-        IssuedTicket::factory()->create([
+        $ticket = IssuedTicket::factory()->create([
             'ticket_number' => 'GATH-2026-00042',
             'attendees' => [
                 ['name' => 'Nimal Perera', 'relation' => null],
@@ -154,9 +156,102 @@ final class IssuedTicketListTest extends TestCase
         $response->assertOk();
         $response->assertSee('GATH-2026-00042');
         $response->assertSee('Nimal Perera, Kamala Perera');
-        $response->assertDontSee('Morning Snack');
-        $response->assertDontSee('per attendee');
+        $response->assertSee('<th scope="col" class="px-4 py-3">Ticket</th>', false);
+        $response->assertSee('<th scope="col" class="px-4 py-3">Holder</th>', false);
+        $response->assertSee('<th scope="col" class="px-4 py-3">Attendees</th>', false);
+        $response->assertSee('<th scope="col" class="px-4 py-3">Issued</th>', false);
+        $response->assertDontSee('<th scope="col" class="px-4 py-3">Morning Snack</th>', false);
         $response->assertDontSee('data-entitlement', false);
+        $response->assertSee('data-slide-over-open="ticket-detail-'.$ticket->id.'"', false);
+    }
+
+    #[Test]
+    public function when_a_ticket_detail_is_opened_then_covered_people_and_issued_allocations_are_shown(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $snack = AllocationType::factory()->create(['name' => 'Morning Snack', 'per_attendee_quantity' => 2]);
+        $lunch = AllocationType::factory()->create(['name' => 'Lunch', 'per_attendee_quantity' => 1]);
+
+        $ticket = IssuedTicket::factory()->create([
+            'ticket_number' => 'GATH-2026-00042',
+            'attendees' => [
+                ['name' => 'Nimal Perera', 'relation' => null],
+                ['name' => 'Kamala Perera', 'relation' => 'spouse'],
+            ],
+        ]);
+
+        AllocationIssue::factory()->create([
+            'issued_ticket_id' => $ticket->id,
+            'allocation_type_id' => $snack->id,
+            'quantity' => 3,
+            'issued_by_name' => 'Counter Officer',
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.tickets.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-slide-over-open="ticket-detail-'.$ticket->id.'"', false);
+        $response->assertSee('data-slide-over-row', false);
+        $response->assertSee('Covered people');
+        $response->assertSee('Kamala Perera');
+        $response->assertSee('spouse');
+        $response->assertSee('data-ticket-allocation="'.$snack->id.'"', false);
+        $response->assertSee('data-ticket-entitled="4"', false);
+        $response->assertSee('data-ticket-issued="3"', false);
+        $response->assertSee('data-ticket-remaining="1"', false);
+        $response->assertSee('Issued by Counter Officer');
+        $response->assertSee('data-ticket-allocation="'.$lunch->id.'"', false);
+        $response->assertSee('data-ticket-issued="0"', false);
+    }
+
+    #[Test]
+    public function when_household_members_change_after_the_ticket_was_issued_then_the_snapshot_is_still_shown(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        AllocationType::factory()->create();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create(['name' => 'Kamala Perera']);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.tickets.index'));
+
+        $response->assertOk();
+        $response->assertSee('Nimal Perera');
+        $response->assertDontSee('Kamala Perera');
+    }
+
+    #[Test]
+    public function when_an_allocation_type_is_inactive_then_its_issues_are_not_shown_in_the_detail(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $inactive = AllocationType::factory()->inactive()->create(['name' => 'Old Photo Allocation']);
+
+        $ticket = IssuedTicket::factory()->create([
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        AllocationIssue::factory()->create([
+            'issued_ticket_id' => $ticket->id,
+            'allocation_type_id' => $inactive->id,
+            'quantity' => 1,
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.tickets.index'));
+
+        $response->assertOk();
+        $response->assertDontSee('Old Photo Allocation');
+        $response->assertDontSee('data-ticket-allocation="'.$inactive->id.'"', false);
     }
 
     private function ticketForBatch(Batch $batch, string $ticketNumber): IssuedTicket

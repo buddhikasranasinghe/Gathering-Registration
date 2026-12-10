@@ -1473,6 +1473,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         trigger.addEventListener('click', open);
 
+        if (trigger.hasAttribute('data-slide-over-row')) {
+            trigger.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') {
+                    return;
+                }
+
+                event.preventDefault();
+                open();
+            });
+        }
+
         panel.querySelectorAll('[data-slide-over-close]').forEach((button) => {
             button.addEventListener('click', close);
         });

@@ -2,7 +2,7 @@
     <x-ui.page-header
         eyebrow="Entitlements"
         title="Issued tickets"
-        description="Read-only list of active tickets. Use the Allocations page for per-allocation quantities."
+        description="Read-only list of active tickets. Open a ticket to see who it covers and what was issued."
     />
 
     <section class="glass overflow-hidden">
@@ -39,8 +39,17 @@
                 </thead>
                 <tbody class="divide-y divide-slate-300/30 dark:divide-white/5">
                     @forelse ($tickets as $ticket)
-                        @php($attendees = $ticket->attendees ?? [])
-                        <tr class="table-row">
+                        @php
+                            $attendees = $ticket->attendees ?? [];
+                        @endphp
+                        <tr
+                            class="table-row cursor-pointer transition hover:bg-violet-500/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500"
+                            data-slide-over-open="ticket-detail-{{ $ticket->id }}"
+                            data-slide-over-row
+                            tabindex="0"
+                            aria-haspopup="dialog"
+                            aria-label="View details for ticket {{ $ticket->ticket_number }}"
+                        >
                             <td class="px-4 py-3">
                                 <p class="font-display font-semibold text-slate-900 dark:text-white">{{ $ticket->ticket_number }}</p>
                             </td>
@@ -84,4 +93,111 @@
             </div>
         @endif
     </section>
+
+    @foreach ($tickets as $ticket)
+        @php
+            $attendees = $ticket->attendees ?? [];
+            $attendeeCount = count($attendees);
+            $ticketIssues = $issuesByTicket->get($ticket->id, collect());
+        @endphp
+
+        <x-ui.slide-over
+            id="ticket-detail-{{ $ticket->id }}"
+            :title="$ticket->ticket_number"
+            description="Who this ticket covers and what has been issued for it."
+        >
+            <div class="space-y-5">
+                <div class="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/12 via-fuchsia-500/[0.06] to-transparent p-4 dark:border-violet-400/20">
+                    <span aria-hidden="true" class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br from-purple-600 to-fuchsia-500 opacity-20 blur-2xl"></span>
+
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">Ticket</p>
+                    <p class="mt-1 font-display text-2xl font-semibold text-slate-900 dark:text-white">{{ $ticket->ticket_number }}</p>
+                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                        {{ $ticket->participant?->name ?? 'Unknown holder' }}
+                        @if ($ticket->participant?->batch)
+                            &middot; {{ $ticket->participant->batch->name }}
+                        @endif
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Issued {{ $ticket->issued_at?->format('j M Y') ?? '—' }}
+                        &middot; {{ $attendeeCount }} {{ $attendeeCount === 1 ? 'attendee' : 'attendees' }}
+                    </p>
+                </div>
+
+                <div>
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Covered people</p>
+
+                    <ul class="mt-2 divide-y divide-slate-300/30 dark:divide-white/5">
+                        @forelse ($attendees as $attendee)
+                            <li class="flex items-center justify-between gap-3 py-2">
+                                <span class="text-sm font-medium text-slate-800 dark:text-slate-100">{{ $attendee['name'] ?? 'Unnamed' }}</span>
+
+                                @if (! empty($attendee['relation']))
+                                    <x-ui.badge tone="neutral">{{ $attendee['relation'] }}</x-ui.badge>
+                                @endif
+                            </li>
+                        @empty
+                            <li class="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                                No attendees recorded on this ticket.
+                            </li>
+                        @endforelse
+                    </ul>
+                </div>
+
+                <div>
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Allocations</p>
+
+                    @if ($allocationTypes->isEmpty())
+                        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">No active allocation types.</p>
+                    @else
+                        <ul class="mt-2 space-y-3">
+                            @foreach ($allocationTypes as $allocationType)
+                                @php
+                                    $issue = $ticketIssues->firstWhere('allocation_type_id', $allocationType->id);
+                                    $entitled = $allocationType->entitlementFor($attendeeCount);
+                                    $issuedQuantity = (int) ($issue?->quantity ?? 0);
+                                    $remaining = max(0, $entitled - $issuedQuantity);
+                                @endphp
+
+                                <li class="rounded-xl border border-slate-300/40 bg-white/40 p-3 dark:border-white/10 dark:bg-white/[0.03]" data-ticket-allocation="{{ $allocationType->id }}">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $allocationType->name }}</p>
+                                            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ $allocationType->per_attendee_quantity }} per attendee</p>
+                                        </div>
+
+                                        <x-ui.badge :tone="$remaining > 0 ? 'amber' : 'emerald'">
+                                            {{ $remaining > 0 ? $remaining.' left' : 'Complete' }}
+                                        </x-ui.badge>
+                                    </div>
+
+                                    <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
+                                        <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                            <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Entitled</dt>
+                                            <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-ticket-entitled="{{ $entitled }}">{{ $entitled }}</dd>
+                                        </div>
+                                        <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                            <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Issued</dt>
+                                            <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-ticket-issued="{{ $issuedQuantity }}">{{ $issuedQuantity }}</dd>
+                                        </div>
+                                        <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                            <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Remaining</dt>
+                                            <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-ticket-remaining="{{ $remaining }}">{{ $remaining }}</dd>
+                                        </div>
+                                    </dl>
+
+                                    @if ($issue !== null)
+                                        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                                            Issued by {{ $issue->issued_by_name ?? 'unknown' }}
+                                            on {{ $issue->updated_at?->format('j M Y') }}
+                                        </p>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            </div>
+        </x-ui.slide-over>
+    @endforeach
 </x-layouts.app>
