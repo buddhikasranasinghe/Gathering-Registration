@@ -26,6 +26,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'attendance_manually_set',
     'primary_participant_id',
     'relation',
+    'campus_member',
+    'attended_at',
+    'attended_marked_by',
     'import_key',
     'last_imported_at',
     'archived_at',
@@ -67,6 +70,8 @@ class Participant extends Model
             'attendance_status' => AttendanceStatus::class,
             'attendance_manually_set' => 'boolean',
             'relation' => ParticipantRelation::class,
+            'campus_member' => 'boolean',
+            'attended_at' => 'datetime',
             'last_imported_at' => 'datetime',
             'archived_at' => 'datetime',
         ];
@@ -104,6 +109,16 @@ class Participant extends Model
     public function archivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    /**
+     * The counter administrator who marked this person as arrived.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function attendedMarkedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'attended_marked_by');
     }
 
     /**

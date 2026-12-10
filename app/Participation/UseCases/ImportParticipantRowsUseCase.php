@@ -109,6 +109,7 @@ final class ImportParticipantRowsUseCase
      *     nic: ?string,
      *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
+     *     spouse_campus_member: ?bool,
      *     import_key: string,
      *     batch_id: ?int
      * }  $attributes
@@ -118,7 +119,10 @@ final class ImportParticipantRowsUseCase
     {
         $spouseName = $attributes['spouse_name'];
         $spouseAttendanceStatus = $attributes['spouse_attendance_status'];
-        unset($attributes['spouse_name'], $attributes['spouse_attendance_status']);
+        $spouseCampusMember = $attributes['spouse_campus_member'];
+        unset($attributes['spouse_name'], $attributes['spouse_attendance_status'], $attributes['spouse_campus_member']);
+
+        $attributes['campus_member'] = true;
 
         $participant = $this->findExisting($attributes);
 
@@ -129,7 +133,7 @@ final class ImportParticipantRowsUseCase
             ]);
 
             $this->syncUserBatch($participant);
-            $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
+            $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $spouseCampusMember, $importedAt);
 
             return ['result' => 'added', 'detail' => $this->describe($participant)];
         }
@@ -148,7 +152,7 @@ final class ImportParticipantRowsUseCase
         $participant->last_imported_at = $importedAt;
         $participant->save();
         $this->syncUserBatch($participant);
-        $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $importedAt);
+        $this->syncSpouseRelation($participant, $spouseName, $spouseAttendanceStatus, $spouseCampusMember, $importedAt);
 
         if (! $changed) {
             return ['result' => 'unchanged', 'detail' => null];
@@ -226,6 +230,7 @@ final class ImportParticipantRowsUseCase
         Participant $participant,
         ?string $spouseName,
         AttendanceStatus $spouseAttendanceStatus,
+        ?bool $spouseCampusMember,
         \DateTimeInterface $importedAt,
     ): void {
         if ($spouseName === null) {
@@ -249,6 +254,7 @@ final class ImportParticipantRowsUseCase
                 'attendance_status' => $spouseAttendanceStatus,
                 'attendance_manually_set' => false,
                 'relation' => ParticipantRelation::Spouse,
+                'campus_member' => $spouseCampusMember,
                 'last_imported_at' => $importedAt,
             ]);
 
@@ -263,6 +269,7 @@ final class ImportParticipantRowsUseCase
             'name' => $spouseName,
             'batch_id' => $participant->batch_id,
             'attendance_status' => $spouseAttendanceStatus,
+            'campus_member' => $spouseCampusMember,
             'last_imported_at' => $importedAt,
         ])->save();
     }

@@ -19,6 +19,7 @@ final class ParticipantImportRow
      *     nic: ?string,
      *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
+     *     spouse_campus_member: ?bool,
      *     import_key: string
      * }  $attributes
      */
@@ -53,6 +54,7 @@ final class ParticipantImportRow
             'nic' => $nic,
             'spouse_attendance_status' => self::attendanceStatus($cells[5]),
             'spouse_name' => self::text($cells[10]),
+            'spouse_campus_member' => self::campusMember($cells[6]),
             'import_key' => $nic !== null ? 'nic:'.$nic : 'phone:'.$phone,
         ]);
     }
@@ -71,6 +73,7 @@ final class ParticipantImportRow
      *     nic: ?string,
      *     spouse_attendance_status: AttendanceStatus,
      *     spouse_name: ?string,
+     *     spouse_campus_member: ?bool,
      *     import_key: string
      * }
      */
@@ -99,6 +102,15 @@ final class ParticipantImportRow
             'yes', 'y', 'true', '1', 'attending' => AttendanceStatus::Attending,
             'maybe', 'tentative', 'not sure', 'notsure', 'unsure' => AttendanceStatus::Tentative,
             default => AttendanceStatus::NotAttending,
+        };
+    }
+
+    private static function campusMember(string $value): ?bool
+    {
+        return match (Str::lower(Str::squish($value))) {
+            'yes', 'y', 'true', '1' => true,
+            'no', 'n', 'false', '0' => false,
+            default => null,
         };
     }
 

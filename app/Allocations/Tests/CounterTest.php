@@ -11,6 +11,7 @@ use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
+use App\Participation\Entities\ParticipantRelation;
 use PHPUnit\Framework\Attributes\Test;
 
 final class CounterTest extends TestCase
@@ -83,7 +84,11 @@ final class CounterTest extends TestCase
     {
         $this->actingAsCounter();
 
-        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera', 'attended_at' => now()]);
+        Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create([
+            'name' => 'Kamala Perera',
+            'attended_at' => now(),
+        ]);
         $ticket = IssuedTicket::factory()->create([
             'participant_id' => $holder->id,
             'ticket_number' => 'GATH-2026-00001',
@@ -100,10 +105,163 @@ final class CounterTest extends TestCase
         $response->assertSee($ticket->ticket_number);
         $response->assertSee('Nimal Perera');
         $response->assertSee('Kamala Perera');
+        $response->assertSee('2 of 2 marked as arrived');
         $response->assertSee($allocationType->name);
         $response->assertSee('data-counter-entitlement="4"', false);
         $response->assertSee('data-counter-issued="0"', false);
         $response->assertSee('data-counter-remaining="4"', false);
+    }
+
+    #[Test]
+    public function when_nobody_is_marked_as_arrived_then_allocation_cards_are_locked(): void
+    {
+        $this->actingAsCounter();
+
+        $ticket = IssuedTicket::factory()->create([
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+        AllocationType::factory()->create(['per_attendee_quantity' => 2]);
+
+        $this->get(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]))
+            ->assertOk()
+            ->assertSee('0 of 1 marked as arrived')
+            ->assertSee('Mark who came first')
+            ->assertDontSee('data-counter-allocation', false);
+    }
+
+    #[Test]
+    public function when_a_covered_person_has_no_email_then_the_counter_collects_it(): void
+    {
+        $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera', 'email' => null]);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        $response = $this->post(route('allocations.counter.attendees.email', $holder), [
+            'ticket_number' => $ticket->ticket_number,
+            'email' => 'nimal@example.test',
+        ]);
+
+        $response->assertRedirect(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
+        $response->assertSessionHas('status', 'Email saved for Nimal Perera.');
+        $this->assertSame('nimal@example.test', $holder->refresh()->email);
+    }
+
+    #[Test]
+    public function when_a_non_campus_spouse_has_no_email_then_no_email_field_is_shown(): void
+    {
+        $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create([
+            'name' => 'Kamala Perera',
+            'campus_member' => false,
+        ]);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [
+                ['name' => 'Nimal Perera', 'relation' => null],
+                ['name' => 'Kamala Perera', 'relation' => 'spouse'],
+            ],
+        ]);
+
+        $response = $this->get(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
+
+        $response->assertOk();
+        $response->assertSee('data-attendee-campus="0"', false);
+        $response->assertSee('aria-label="Email for Nimal Perera"', false);
+        $response->assertSeeInOrder(['aria-label="Email for Nimal Perera"', 'Mark came'], false);
+        $response->assertDontSee('aria-label="Email for Kamala Perera"', false);
+    }
+
+    #[Test]
+    public function when_a_covered_person_is_marked_as_arrived_then_it_is_saved(): void
+    {
+        $counter = $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        $response = $this->post(route('allocations.counter.attendees.attendance', $holder), [
+            'ticket_number' => $ticket->ticket_number,
+        ]);
+
+        $response->assertRedirect(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
+        $response->assertSessionHas('status', 'Nimal Perera marked as arrived.');
+        $this->assertNotNull($holder->refresh()->attended_at);
+        $this->assertSame($counter->id, $holder->attended_marked_by);
+    }
+
+    #[Test]
+    public function when_a_participant_outside_the_ticket_household_is_marked_then_it_is_forbidden(): void
+    {
+        $this->actingAsCounter();
+
+        $ticket = IssuedTicket::factory()->create();
+        $outsider = Participant::factory()->create();
+
+        $this->post(route('allocations.counter.attendees.attendance', $outsider), [
+            'ticket_number' => $ticket->ticket_number,
+        ])->assertForbidden();
+
+        $this->assertNull($outsider->refresh()->attended_at);
+    }
+
+    #[Test]
+    public function when_nobody_is_marked_then_issuing_is_blocked(): void
+    {
+        $this->actingAsCounter();
+
+        $ticket = $this->ticketWithAttendees(2, marked: false);
+        $allocationType = AllocationType::factory()->create(['per_attendee_quantity' => 2]);
+
+        $response = $this->post(route('allocations.counter.store'), [
+            'ticket_number' => $ticket->ticket_number,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 1,
+        ]);
+
+        $response->assertSessionHasErrors([
+            'quantity' => 'Mark who came at the counter before issuing allocations.',
+        ]);
+        $this->assertDatabaseCount('allocation_issues', 0);
+    }
+
+    #[Test]
+    public function when_only_one_of_two_attendees_is_marked_then_only_their_entitlement_can_be_issued(): void
+    {
+        $this->actingAsCounter();
+
+        $ticket = $this->ticketWithAttendees(2, markCount: 1);
+        $allocationType = AllocationType::factory()->create(['name' => 'Lunch', 'per_attendee_quantity' => 2]);
+
+        $response = $this->post(route('allocations.counter.store'), [
+            'ticket_number' => $ticket->ticket_number,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 3,
+        ]);
+
+        $response->assertSessionHasErrors([
+            'quantity' => 'Only 2 of Lunch can still be issued for this ticket.',
+        ]);
+
+        $this->post(route('allocations.counter.store'), [
+            'ticket_number' => $ticket->ticket_number,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 2,
+        ])->assertSessionHas('status', '2 allocation units issued.');
+
+        $this->assertDatabaseHas('allocation_issues', [
+            'issued_ticket_id' => $ticket->id,
+            'allocation_type_id' => $allocationType->id,
+            'quantity' => 2,
+        ]);
     }
 
     #[Test]
@@ -320,12 +478,24 @@ final class CounterTest extends TestCase
         return $counter;
     }
 
-    private function ticketWithAttendees(int $attendees): IssuedTicket
+    private function ticketWithAttendees(int $attendees, bool $marked = true, ?int $markCount = null): IssuedTicket
     {
-        $participant = Participant::factory()->create();
+        $markedCount = $markCount ?? ($marked ? $attendees : 0);
+
+        $holder = Participant::factory()->create([
+            'name' => 'Attendee 1',
+            'attended_at' => $markedCount >= 1 ? now() : null,
+        ]);
+
+        if ($attendees > 1) {
+            Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create([
+                'name' => 'Attendee 2',
+                'attended_at' => $markedCount >= 2 ? now() : null,
+            ]);
+        }
 
         return IssuedTicket::factory()->create([
-            'participant_id' => $participant->id,
+            'participant_id' => $holder->id,
             'attendees' => collect(range(1, $attendees))
                 ->map(fn (int $index): array => ['name' => 'Attendee '.$index, 'relation' => $index === 1 ? null : 'spouse'])
                 ->all(),

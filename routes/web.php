@@ -151,6 +151,8 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:t
 Route::middleware(['auth', 'role:super_admin|counter', 'duty.area:counter'])->prefix('allocations')->name('allocations.')->group(function () {
     Route::get('/counter', [CounterController::class, 'index'])->name('counter.index');
     Route::post('/counter', [CounterController::class, 'store'])->name('counter.store');
+    Route::post('/counter/attendees/{participant}/email', [CounterController::class, 'storeEmail'])->name('counter.attendees.email');
+    Route::post('/counter/attendees/{participant}/attendance', [CounterController::class, 'toggleAttendance'])->name('counter.attendees.attendance');
 });
 
 Route::middleware(['auth', 'duty.area:operations'])->prefix('operations')->name('operations.')->group(function () {

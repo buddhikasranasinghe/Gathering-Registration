@@ -7,16 +7,22 @@ namespace App\Allocations\Services;
 use App\Allocations\Entities\AllocationIssue;
 use App\Allocations\Entities\AllocationType;
 use App\Participation\Entities\IssuedTicket;
+use App\Participation\Entities\Participant;
 
 final class CounterTicketQuery
 {
+    public function __construct(private TicketAttendeeResolver $attendeeResolver) {}
+
     /**
-     * Ticket details together with the allocation rows the counter can issue.
+     * Ticket details together with the people it covers and the allocation
+     * rows the counter can issue.
      *
      * @return array{
      *     ticket: IssuedTicket,
      *     attendeeCount: int,
-     *     rows: array<int, array{allocationType: AllocationType, entitlement: int, issued: int, remaining: int}>
+     *     markedCount: int,
+     *     attendees: array<int, array{name: string, relation: ?string, participant: ?Participant, campus: bool, email: ?string, attended: bool}>,
+     *     rows: array<int, array{allocationType: AllocationType, entitlement: int, ticketEntitlement: int, issued: int, remaining: int}>
      * }|null
      */
     public function find(string $ticketNumber): ?array
@@ -28,7 +34,10 @@ final class CounterTicketQuery
         }
 
         $ticket = IssuedTicket::query()
-            ->with(['participant:id,name,batch_id', 'participant.batch:id,name'])
+            ->with([
+                'participant:id,name,batch_id,primary_participant_id,campus_member',
+                'participant.batch:id,name',
+            ])
             ->where('ticket_number', $ticketNumber)
             ->first();
 
@@ -36,7 +45,27 @@ final class CounterTicketQuery
             return null;
         }
 
-        $attendeeCount = count($ticket->attendees ?? []);
+        $holder = $ticket->participant;
+
+        $attendees = array_map(function (array $attendee) use ($holder): array {
+            $participant = $attendee['participant'];
+
+            $campus = match (true) {
+                $participant === null => false,
+                $holder !== null && $participant->is($holder) => true,
+                default => $participant->campus_member ?? true,
+            };
+
+            return [
+                ...$attendee,
+                'campus' => $campus,
+                'email' => $participant?->email,
+                'attended' => $participant?->attended_at !== null,
+            ];
+        }, $this->attendeeResolver->resolve($ticket));
+
+        $attendeeCount = count($attendees);
+        $markedCount = count(array_filter($attendees, fn (array $attendee): bool => $attendee['attended']));
 
         $issued = AllocationIssue::query()
             ->where('issued_ticket_id', $ticket->getKey())
@@ -47,13 +76,14 @@ final class CounterTicketQuery
             ->orderBy('name')
             ->orderBy('id')
             ->get()
-            ->map(function (AllocationType $allocationType) use ($attendeeCount, $issued): array {
-                $entitlement = $allocationType->entitlementFor($attendeeCount);
+            ->map(function (AllocationType $allocationType) use ($attendeeCount, $markedCount, $issued): array {
+                $entitlement = $allocationType->entitlementFor($markedCount);
                 $issuedQuantity = (int) ($issued[$allocationType->getKey()] ?? 0);
 
                 return [
                     'allocationType' => $allocationType,
                     'entitlement' => $entitlement,
+                    'ticketEntitlement' => $allocationType->entitlementFor($attendeeCount),
                     'issued' => $issuedQuantity,
                     'remaining' => max(0, $entitlement - $issuedQuantity),
                 ];
@@ -63,8 +93,27 @@ final class CounterTicketQuery
         return [
             'ticket' => $ticket,
             'attendeeCount' => $attendeeCount,
+            'markedCount' => $markedCount,
+            'attendees' => $attendees,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * Whether the participant is the ticket holder or someone in their household.
+     */
+    public function attendeeBelongsToTicket(IssuedTicket $ticket, Participant $participant): bool
+    {
+        $holder = $ticket->participant;
+
+        if ($holder === null) {
+            return false;
+        }
+
+        $rootId = $holder->primary_participant_id ?? $holder->getKey();
+
+        return $participant->getKey() === $rootId
+            || $participant->primary_participant_id === $rootId;
     }
 
     /**

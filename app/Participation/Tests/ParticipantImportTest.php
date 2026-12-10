@@ -70,6 +70,26 @@ final class ParticipantImportTest extends TestCase
     }
 
     #[Test]
+    public function when_an_imported_row_says_the_spouse_is_from_campus_then_the_relation_is_marked_as_a_campus_member(): void
+    {
+        $this->batchForImport();
+        $user = User::factory()->superAdmin()->create();
+
+        $this->actingAs($user)->post(route('participants.import'), [
+            'file_key' => $this->storeUploadedSpreadsheet(implode("\n", [
+                'Timestamp,Name,Call name,Batch,Phone,Spouse attending,Spouse campus,,,,NIC,Spouse name,',
+                ',Chathuranga Ranasingh,Cos,"  EXCEL BATCH 37  ",0773370555,Yes,Yes,,,,933040186V,R.M.T Sooryamali,',
+            ])),
+            'file_name' => 'participants.csv',
+        ])->assertRedirect();
+
+        $relation = Participant::query()->where('relation', ParticipantRelation::Spouse->value)->sole();
+
+        $this->assertTrue($relation->campus_member);
+        $this->assertTrue(Participant::query()->whereNull('primary_participant_id')->sole()->campus_member);
+    }
+
+    #[Test]
     public function when_a_participant_is_updated_then_the_run_records_the_before_and_after_details(): void
     {
         $this->batchForImport();

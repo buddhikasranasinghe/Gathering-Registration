@@ -2,7 +2,7 @@
     <x-ui.page-header
         eyebrow="Allocations"
         title="Counter"
-        description="Scan a ticket and hand out its allocation."
+        description="Scan a ticket, mark who came and hand out its allocation."
     />
 
     <section class="glass p-4 sm:p-5">
@@ -67,12 +67,6 @@
                 </div>
             </div>
 
-            <div class="mt-4 rounded-xl border border-slate-300/40 bg-white/40 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300">
-                <span class="font-semibold text-slate-800 dark:text-slate-100">{{ $details['attendeeCount'] }}</span>
-                {{ $details['attendeeCount'] === 1 ? 'attendee' : 'attendees' }} on this ticket:
-                {{ collect($ticket->attendees ?? [])->pluck('name')->join(', ') ?: 'none' }}
-            </div>
-
             @if (! $ticketIsActive)
                 <p class="mt-4 text-sm font-medium text-rose-600 dark:text-rose-300">
                     This ticket is deactivated, so nothing can be issued for it.
@@ -81,11 +75,83 @@
         </section>
 
         @if ($ticketIsActive)
+            <section class="glass mt-4 p-4 sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-white">Covered people</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400" data-counter-marked-summary>
+                        {{ $details['markedCount'] }} of {{ $details['attendeeCount'] }} marked as arrived
+                    </p>
+                </div>
+
+                <ul class="mt-2 divide-y divide-slate-300/30 dark:divide-white/5">
+                    @foreach ($details['attendees'] as $attendee)
+                        @php($attendeeParticipant = $attendee['participant'])
+
+                        <li class="py-3" data-counter-attendee="{{ $attendeeParticipant?->id }}">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ $attendee['name'] ?: 'Unnamed attendee' }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                        {{ $attendee['relation'] !== null ? ucfirst($attendee['relation']) : 'Ticket holder' }}
+                                        @if ($attendee['email'])
+                                            &middot; {{ $attendee['email'] }}
+                                        @endif
+                                    </p>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                    @if ($attendeeParticipant === null)
+                                        <x-ui.badge tone="neutral">No participant record</x-ui.badge>
+                                    @else
+                                        <x-ui.badge :tone="$attendee['campus'] ? 'violet' : 'neutral'" data-attendee-campus="{{ $attendee['campus'] ? '1' : '0' }}">
+                                            {{ $attendee['campus'] ? 'Campus' : 'Not campus' }}
+                                        </x-ui.badge>
+                                    @endif
+                                </div>
+                            </div>
+
+                            @if ($attendeeParticipant !== null)
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    @if ($attendee['campus'] && $attendee['email'] === null)
+                                        <form method="POST" action="{{ route('allocations.counter.attendees.email', $attendeeParticipant) }}" class="flex min-w-48 flex-1 flex-wrap items-center gap-2">
+                                            @csrf
+                                            <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
+                                            <input
+                                                name="email"
+                                                type="email"
+                                                required
+                                                placeholder="name@example.com"
+                                                aria-label="Email for {{ $attendee['name'] }}"
+                                                class="field min-w-40 flex-1"
+                                            >
+                                            <x-ui.button type="submit" size="sm" variant="secondary">Save email</x-ui.button>
+                                        </form>
+                                    @endif
+
+                                    <form method="POST" action="{{ route('allocations.counter.attendees.attendance', $attendeeParticipant) }}">
+                                        @csrf
+                                        <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
+                                        <x-ui.button type="submit" size="sm" :variant="$attendee['attended'] ? 'primary' : 'secondary'">
+                                            {{ $attendee['attended'] ? 'Came ✓' : 'Mark came' }}
+                                        </x-ui.button>
+                                    </form>
+                                </div>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+
             @php($totalRemaining = collect($details['rows'])->sum('remaining'))
 
             <section class="mt-4">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-white">Allocations</h2>
+                    <div>
+                        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-white">Allocations</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            Quantities follow the {{ $details['markedCount'] }} {{ $details['markedCount'] === 1 ? 'person' : 'people' }} marked as arrived.
+                        </p>
+                    </div>
 
                     @if ($totalRemaining > 0)
                         <form method="POST" action="{{ route('allocations.counter.store') }}">
@@ -97,68 +163,81 @@
                     @endif
                 </div>
 
-                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    @forelse ($details['rows'] as $row)
-                        @php($allocationType = $row['allocationType'])
+                @if ($details['markedCount'] === 0)
+                    <div class="glass p-6 text-center">
+                        <p class="font-display text-base font-semibold text-slate-700 dark:text-slate-200">Mark who came first</p>
+                        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Allocations unlock once at least one covered person is marked as arrived.</p>
+                    </div>
+                @else
+                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        @forelse ($details['rows'] as $row)
+                            @php($allocationType = $row['allocationType'])
 
-                        <div class="glass p-4" data-counter-allocation="{{ $allocationType->id }}">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $allocationType->name }}</p>
-                                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ $allocationType->per_attendee_quantity }} per attendee</p>
-                                </div>
-
-                                <x-ui.badge :tone="$row['remaining'] > 0 ? 'violet' : 'neutral'">{{ $row['remaining'] }} left</x-ui.badge>
-                            </div>
-
-                            <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
-                                <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
-                                    <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Entitled</dt>
-                                    <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-entitlement="{{ $row['entitlement'] }}">{{ $row['entitlement'] }}</dd>
-                                </div>
-                                <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
-                                    <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Issued</dt>
-                                    <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-issued="{{ $row['issued'] }}">{{ $row['issued'] }}</dd>
-                                </div>
-                                <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
-                                    <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Left</dt>
-                                    <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-remaining="{{ $row['remaining'] }}">{{ $row['remaining'] }}</dd>
-                                </div>
-                            </dl>
-
-                            @if ($row['remaining'] > 0)
-                                <form method="POST" action="{{ route('allocations.counter.store') }}" class="mt-3 flex flex-wrap items-end gap-2">
-                                    @csrf
-                                    <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
-                                    <input type="hidden" name="allocation_type_id" value="{{ $allocationType->id }}">
-
-                                    <div class="min-w-20 flex-1">
-                                        <label for="quantity-{{ $allocationType->id }}" class="label">Quantity</label>
-                                        <input
-                                            id="quantity-{{ $allocationType->id }}"
-                                            name="quantity"
-                                            type="number"
-                                            min="1"
-                                            max="{{ $row['remaining'] }}"
-                                            value="{{ $row['remaining'] }}"
-                                            class="field mt-1"
-                                        >
+                            <div class="glass p-4" data-counter-allocation="{{ $allocationType->id }}">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $allocationType->name }}</p>
+                                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ $allocationType->per_attendee_quantity }} per attendee</p>
                                     </div>
 
-                                    <x-ui.button type="submit">Issue</x-ui.button>
-                                    <x-ui.button type="submit" name="all" value="1" variant="ghost">All</x-ui.button>
-                                </form>
-                            @else
-                                <p class="mt-3 text-xs font-medium text-emerald-600 dark:text-emerald-300">Fully issued.</p>
-                            @endif
-                        </div>
-                    @empty
-                        <div class="glass p-6 text-center sm:col-span-2 xl:col-span-3">
-                            <p class="font-display text-base font-semibold text-slate-700 dark:text-slate-200">No active allocation types</p>
-                            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Add an allocation type before issuing anything at the counter.</p>
-                        </div>
-                    @endforelse
-                </div>
+                                    <x-ui.badge :tone="$row['remaining'] > 0 ? 'violet' : 'neutral'">{{ $row['remaining'] }} left</x-ui.badge>
+                                </div>
+
+                                <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
+                                    <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                        <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Entitled</dt>
+                                        <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-entitlement="{{ $row['entitlement'] }}">{{ $row['entitlement'] }}</dd>
+                                    </div>
+                                    <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                        <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Issued</dt>
+                                        <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-issued="{{ $row['issued'] }}">{{ $row['issued'] }}</dd>
+                                    </div>
+                                    <div class="rounded-lg bg-white/50 px-2 py-1.5 dark:bg-white/[0.04]">
+                                        <dt class="text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Left</dt>
+                                        <dd class="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white" data-counter-remaining="{{ $row['remaining'] }}">{{ $row['remaining'] }}</dd>
+                                    </div>
+                                </dl>
+
+                                @if ($row['ticketEntitlement'] !== $row['entitlement'])
+                                    <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                        Ticket covers {{ $row['ticketEntitlement'] }}; {{ $row['entitlement'] }} available for those marked.
+                                    </p>
+                                @endif
+
+                                @if ($row['remaining'] > 0)
+                                    <form method="POST" action="{{ route('allocations.counter.store') }}" class="mt-3 flex flex-wrap items-end gap-2">
+                                        @csrf
+                                        <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
+                                        <input type="hidden" name="allocation_type_id" value="{{ $allocationType->id }}">
+
+                                        <div class="min-w-20 flex-1">
+                                            <label for="quantity-{{ $allocationType->id }}" class="label">Quantity</label>
+                                            <input
+                                                id="quantity-{{ $allocationType->id }}"
+                                                name="quantity"
+                                                type="number"
+                                                min="1"
+                                                max="{{ $row['remaining'] }}"
+                                                value="{{ $row['remaining'] }}"
+                                                class="field mt-1"
+                                            >
+                                        </div>
+
+                                        <x-ui.button type="submit">Issue</x-ui.button>
+                                        <x-ui.button type="submit" name="all" value="1" variant="ghost">All</x-ui.button>
+                                    </form>
+                                @else
+                                    <p class="mt-3 text-xs font-medium text-emerald-600 dark:text-emerald-300">Fully issued.</p>
+                                @endif
+                            </div>
+                        @empty
+                            <div class="glass p-6 text-center sm:col-span-2 xl:col-span-3">
+                                <p class="font-display text-base font-semibold text-slate-700 dark:text-slate-200">No active allocation types</p>
+                                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Add an allocation type before issuing anything at the counter.</p>
+                            </div>
+                        @endforelse
+                    </div>
+                @endif
             </section>
         @endif
     @endif

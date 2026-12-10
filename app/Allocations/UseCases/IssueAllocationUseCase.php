@@ -6,6 +6,7 @@ namespace App\Allocations\UseCases;
 
 use App\Allocations\Entities\AllocationIssue;
 use App\Allocations\Entities\AllocationType;
+use App\Allocations\Services\TicketAttendeeResolver;
 use App\Allocations\UseCases\Requests\IssueAllocationRequest;
 use App\Participation\Entities\IssuedTicket;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +14,11 @@ use Illuminate\Validation\ValidationException;
 
 final class IssueAllocationUseCase
 {
+    public function __construct(private TicketAttendeeResolver $attendees) {}
+
     /**
      * Hand out allocation units for a ticket, blocking anything above the
-     * ticket's entitlement.
+     * entitlement of the people marked as arrived.
      *
      * @return int the number of units issued
      */
@@ -23,6 +26,7 @@ final class IssueAllocationUseCase
     {
         return DB::transaction(function () use ($request): int {
             $ticket = IssuedTicket::query()
+                ->with('participant')
                 ->where('ticket_number', $request->ticketNumber)
                 ->lockForUpdate()
                 ->first();
@@ -39,7 +43,13 @@ final class IssueAllocationUseCase
                 ]);
             }
 
-            $attendeeCount = count($ticket->attendees ?? []);
+            $markedCount = $this->attendees->markedCount($ticket);
+
+            if ($markedCount === 0) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'Mark who came at the counter before issuing allocations.',
+                ]);
+            }
 
             $allocationTypes = AllocationType::query()
                 ->where('is_active', true)
@@ -60,7 +70,7 @@ final class IssueAllocationUseCase
             $issued = 0;
 
             foreach ($allocationTypes as $allocationType) {
-                $entitlement = $allocationType->entitlementFor($attendeeCount);
+                $entitlement = $allocationType->entitlementFor($markedCount);
 
                 $issue = AllocationIssue::query()->firstOrNew([
                     'issued_ticket_id' => $ticket->getKey(),
