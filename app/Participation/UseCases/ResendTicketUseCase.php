@@ -32,5 +32,11 @@ final class ResendTicketUseCase
             'emailed_at' => now(),
             'emailed_to' => $request->recipient,
         ]);
+
+        $participant = $ticket->participant;
+
+        if ($participant !== null && $participant->email === null) {
+            $participant->forceFill(['email' => $request->recipient])->save();
+        }
     }
 }

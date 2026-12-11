@@ -48,6 +48,44 @@ final class TicketDeliveryTest extends TestCase
     }
 
     #[Test]
+    public function it_copies_the_ticket_recipient_to_the_participant_when_the_participant_has_no_email(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        config()->set('tickets.storage_disk', 'local');
+
+        $participant = Participant::factory()->create(['email' => null]);
+        $ticket = IssuedTicket::factory()->for($participant)->withFile()->create();
+        Storage::disk('local')->put($ticket->file_path, '%PDF-1.4 ticket contents');
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.tickets.resend', [$participant, $ticket]),
+            ['email' => 'override@example.test'],
+        );
+
+        $this->assertSame('override@example.test', $participant->fresh()->email);
+    }
+
+    #[Test]
+    public function it_does_not_overwrite_the_participant_email_when_resending_a_ticket(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        config()->set('tickets.storage_disk', 'local');
+
+        $participant = Participant::factory()->create(['email' => 'participant@example.test']);
+        $ticket = IssuedTicket::factory()->for($participant)->withFile()->create();
+        Storage::disk('local')->put($ticket->file_path, '%PDF-1.4 ticket contents');
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.tickets.resend', [$participant, $ticket]),
+            ['email' => 'override@example.test'],
+        );
+
+        $this->assertSame('participant@example.test', $participant->fresh()->email);
+    }
+
+    #[Test]
     public function the_ticket_mail_contains_the_ticket_number_and_attendee_name(): void
     {
         $participant = Participant::factory()->create(['name' => 'Anita Perera']);
