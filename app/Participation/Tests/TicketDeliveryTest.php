@@ -86,6 +86,27 @@ final class TicketDeliveryTest extends TestCase
     }
 
     #[Test]
+    public function it_does_not_copy_the_recipient_email_when_another_participant_already_owns_it(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        config()->set('tickets.storage_disk', 'local');
+
+        Participant::factory()->create(['email' => 'owner@example.test']);
+        $participant = Participant::factory()->create(['email' => null]);
+        $ticket = IssuedTicket::factory()->for($participant)->withFile()->create();
+        Storage::disk('local')->put($ticket->file_path, '%PDF-1.4 ticket contents');
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())->post(
+            route('participants.tickets.resend', [$participant, $ticket]),
+            ['email' => 'Owner@Example.test'],
+        );
+
+        $response->assertSessionHas('status', 'Ticket emailed to Owner@Example.test.');
+        $this->assertNull($participant->fresh()->email);
+    }
+
+    #[Test]
     public function the_ticket_mail_contains_the_ticket_number_and_attendee_name(): void
     {
         $participant = Participant::factory()->create(['name' => 'Anita Perera']);
