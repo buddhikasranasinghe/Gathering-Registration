@@ -182,6 +182,7 @@ Route::middleware(['auth', 'role:super_admin', 'duty.area:admin'])->group(functi
     Route::get('/audit-log', AuditLogController::class)->name('audit.index');
     Route::resource('batches', BatchController::class)->except('show', 'destroy');
     Route::get('/users', UserController::class)->name('users.index');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
     Route::patch('/users/{user}/role', [UserRoleController::class, 'update'])->name('users.role.update');
     Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'store'])
         ->name('users.impersonate');

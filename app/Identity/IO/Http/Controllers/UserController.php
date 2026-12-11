@@ -7,7 +7,11 @@ namespace App\Identity\IO\Http\Controllers;
 use App\Foundation\IO\Http\Controllers\Controller;
 use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
+use App\Identity\IO\Http\Requests\CreateUserRequest;
+use App\Identity\UseCases\CreateUserUseCase;
+use App\Identity\UseCases\Requests\CreateUserRequest as CreateUser;
 use App\Participation\Entities\Batch;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
@@ -25,6 +29,23 @@ class UserController extends Controller
             'roles' => UserRole::cases(),
             'search' => $filters['search'],
         ]);
+    }
+
+    public function store(
+        CreateUserRequest $request,
+        CreateUserUseCase $createUser,
+    ): RedirectResponse {
+        $user = $createUser->handle(new CreateUser(
+            name: $request->string('name')->toString(),
+            nickname: $request->input('nickname'),
+            email: $request->string('email')->toString(),
+            roles: $request->roles(),
+            batchId: $request->integer('batch_id') ?: null,
+        ));
+
+        return redirect()
+            ->route('users.index')
+            ->with('status', 'User account created for '.$user->name.'. A welcome email was sent to '.$user->email.'.');
     }
 
     /**

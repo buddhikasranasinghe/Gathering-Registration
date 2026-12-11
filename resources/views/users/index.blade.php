@@ -1,7 +1,7 @@
 <x-layouts.app title="Users">
     @php($impersonating = app(\App\Identity\Services\ImpersonationManager::class)->isActive())
 
-    <div class="mb-6">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
             <p class="text-[0.65rem] font-semibold uppercase tracking-[0.24em] text-violet-700 dark:text-violet-300">Access</p>
             <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Users</h1>
@@ -9,6 +9,8 @@
                 Manage account roles and duties. You cannot change your own role.
             </p>
         </div>
+
+        <x-ui.button type="button" data-slide-over-open="user-create-form">Add user</x-ui.button>
     </div>
 
 
@@ -241,4 +243,122 @@
             </div>
         @endif
     </section>
+
+    <x-ui.slide-over
+        id="user-create-form"
+        title="Add user"
+        description="Create an account and assign its roles. The user signs in with an email code."
+        :auto-open="$errors->any() && old('_form') === 'create-user'"
+    >
+        <form id="user-create-form-fields" method="POST" action="{{ route('users.store') }}" class="space-y-5">
+            @csrf
+            <input type="hidden" name="_form" value="create-user">
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="create-user-name" class="label">Name</label>
+                    <input id="create-user-name" name="name" type="text" value="{{ old('name') }}" required maxlength="255" class="field mt-1.5">
+                    @error('name')
+                        <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="create-user-nickname" class="label">Nickname <span class="font-normal text-slate-500 dark:text-slate-400">(optional)</span></label>
+                    <input id="create-user-nickname" name="nickname" type="text" value="{{ old('nickname') }}" maxlength="255" class="field mt-1.5">
+                    @error('nickname')
+                        <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div>
+                <label for="create-user-email" class="label">Email</label>
+                <input id="create-user-email" name="email" type="email" value="{{ old('email') }}" required maxlength="255" class="field mt-1.5">
+                @error('email')
+                    <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="create-user-batch" class="label">Batch</label>
+                <select id="create-user-batch" name="batch_id" class="field mt-1.5">
+                    <option value="">No batch</option>
+                    @foreach ($batches as $batch)
+                        <option value="{{ $batch->id }}" @selected((string) old('batch_id') === (string) $batch->id)>{{ $batch->name }}</option>
+                    @endforeach
+                </select>
+                @error('batch_id')
+                    <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <fieldset>
+                <legend class="label">Account role</legend>
+
+                <div class="mt-2 space-y-1.5">
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                        <input
+                            type="radio"
+                            name="permission"
+                            value="{{ \App\Identity\Entities\UserRole::User->value }}"
+                            @checked(old('permission', \App\Identity\Entities\UserRole::User->value) === \App\Identity\Entities\UserRole::User->value)
+                        >
+                        User
+                    </label>
+
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                        <input
+                            type="radio"
+                            name="permission"
+                            value="{{ \App\Identity\Entities\UserRole::SuperAdmin->value }}"
+                            @checked(old('permission') === \App\Identity\Entities\UserRole::SuperAdmin->value)
+                        >
+                        Super Admin
+                    </label>
+                </div>
+
+                @error('permission')
+                    <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+            </fieldset>
+
+            <fieldset>
+                <legend class="label">Duties</legend>
+
+                <div class="mt-2 space-y-1.5">
+                    @foreach ([\App\Identity\Entities\UserRole::MainTreasurer, \App\Identity\Entities\UserRole::Admin, \App\Identity\Entities\UserRole::Counter] as $role)
+                        <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                            <input
+                                type="checkbox"
+                                name="treasurer_roles[]"
+                                value="{{ $role->value }}"
+                                @checked(in_array($role->value, (array) old('treasurer_roles', []), true))
+                            >
+                            {{ $role->label() }}
+                        </label>
+                    @endforeach
+                </div>
+
+                <p class="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    Treasurer needs a batch. A Super Admin can also hold duties.
+                </p>
+
+                @error('treasurer_roles')
+                    <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+
+                @error('treasurer_roles.*')
+                    <p class="mt-1.5 text-sm font-medium text-rose-600 dark:text-rose-300">{{ $message }}</p>
+                @enderror
+            </fieldset>
+        </form>
+
+        <x-slot:footer>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <x-ui.button type="button" variant="ghost" data-slide-over-close>Cancel</x-ui.button>
+                <x-ui.button type="submit" form="user-create-form-fields">Create user</x-ui.button>
+            </div>
+        </x-slot:footer>
+    </x-ui.slide-over>
 </x-layouts.app>
