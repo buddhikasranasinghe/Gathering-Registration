@@ -645,11 +645,120 @@ final class FundTransferService
         ];
     }
 
-    public function availableForActivity(Activity $activity, ?User $organiser = null): float
+    /**
+     * Record the treasury handover that covers an activity payment the
+     * activity cannot pay from its own funds. The payment itself is recorded
+     * separately; this only moves money between holders so cash balances
+     * follow the spending. Nothing is recorded when the activity can pay.
+     */
+    public function fundActivityExpense(
+        Activity $activity,
+        User $recorder,
+        float $amount,
+        DateTimeInterface $paidAt,
+        ?string $note = null,
+    ): ?FundTransfer {
+        $balance = $this->activityBalance($activity);
+        $shortfall = round(max(0.0, $amount - max(0.0, $balance)), 2);
+
+        if ($shortfall <= 0.0) {
+            return null;
+        }
+
+        $source = $this->fundingSourceFor($recorder);
+
+        if ($source === null) {
+            throw ValidationException::withMessages([
+                'amount' => 'This activity has no money left and you hold no treasury to cover it. Transfer money to this activity first.',
+            ]);
+        }
+
+        [$from, $direction, $batch] = $source;
+
+        if ($shortfall > $this->remainingActivityBudget($activity)) {
+            throw ValidationException::withMessages([
+                'amount' => 'This amount is more than the remaining budget for this activity.',
+            ]);
+        }
+
+        if ($direction === FundTransferDirection::MainToOrganiser && $shortfall > $this->usableMainBalanceInHand()) {
+            throw ValidationException::withMessages([
+                'amount' => 'This amount is more than the Main Treasury balance in hand.',
+            ]);
+        }
+
+        if ($direction === FundTransferDirection::BatchToOrganiser && $batch !== null && $shortfall > $this->usableBalanceInHand($batch)) {
+            throw ValidationException::withMessages([
+                'amount' => 'This amount is more than the batch balance in hand.',
+            ]);
+        }
+
+        $to = $this->activityHolder($activity, $recorder);
+
+        return FundTransfer::query()->create([
+            'batch_id' => $batch?->getKey(),
+            'activity_id' => $activity->getKey(),
+            'direction' => $direction,
+            'from_user_id' => $from->getKey(),
+            'to_user_id' => $to->getKey(),
+            'from_user_name' => $from->name,
+            'to_user_name' => $to->name,
+            'amount' => $shortfall,
+            'method' => FundTransferMethod::Cash,
+            'reference' => null,
+            'receipt_path' => null,
+            'note' => $note ?? 'Auto-funded from '.($batch?->name ?? 'Main Treasury').' for an activity payment.',
+            'handed_over_at' => $paidAt->format('Y-m-d'),
+            'status' => FundTransferStatus::Confirmed,
+            'confirmed_by' => $recorder->getKey(),
+            'confirmed_at' => now(),
+        ]);
+    }
+
+    /**
+     * The treasury the recorder can fund an activity from, if any.
+     *
+     * @return array{0: User, 1: FundTransferDirection, 2: ?Batch}|null
+     */
+    private function fundingSourceFor(User $recorder): ?array
+    {
+        if ($recorder->isMainTreasurer()) {
+            return [$recorder, FundTransferDirection::MainToOrganiser, null];
+        }
+
+        if ($recorder->isBatchTreasurer() && $recorder->batch !== null) {
+            return [$recorder, FundTransferDirection::BatchToOrganiser, $recorder->batch];
+        }
+
+        return null;
+    }
+
+    /**
+     * The organiser who holds money paid into the activity.
+     */
+    private function activityHolder(Activity $activity, User $recorder): User
+    {
+        if ($activity->hasOrganiser($recorder)) {
+            return $recorder;
+        }
+
+        return $activity->organisers()->orderBy('users.id')->first() ?? $recorder;
+    }
+
+    /**
+     * Money the activity still holds. Unlike {@see availableForActivity()}
+     * this can be negative when payments were made without funding.
+     */
+    public function activityBalance(Activity $activity, ?User $organiser = null): float
     {
         [$received, $returned, $spent] = $this->activityAmounts($activity, $organiser);
 
-        return round(max(0.0, $received - $returned - $spent), 2);
+        return round($received - $returned - $spent, 2);
+    }
+
+    public function availableForActivity(Activity $activity, ?User $organiser = null): float
+    {
+        return round(max(0.0, $this->activityBalance($activity, $organiser)), 2);
     }
 
     public function usableForActivity(Activity $activity, ?User $organiser = null): float

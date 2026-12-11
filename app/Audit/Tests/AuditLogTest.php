@@ -13,6 +13,9 @@ use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
+use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferDirection;
+use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\Payment;
 use App\Participation\Entities\PaymentMethod;
@@ -94,6 +97,15 @@ final class AuditLogTest extends TestCase
         $organiser = User::factory()->create(['name' => 'Nimal Perera']);
         $activity = Activity::factory()->create();
         $activity->organisers()->attach($organiser);
+        FundTransfer::factory()->create([
+            'batch_id' => null,
+            'activity_id' => $activity->id,
+            'direction' => FundTransferDirection::MainToOrganiser,
+            'to_user_id' => $organiser->id,
+            'to_user_name' => $organiser->name,
+            'amount' => 40000,
+            'status' => FundTransferStatus::Confirmed,
+        ]);
 
         $this->actingAs($organiser)->post(route('operations.activities.expenses.store', $activity), [
             'amount' => 40000,

@@ -11,6 +11,9 @@ use App\Identity\Entities\User;
 use App\Operations\Entities\Activity;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Entities\ExpenseKind;
+use App\Participation\Entities\FundTransfer;
+use App\Participation\Entities\FundTransferDirection;
+use App\Participation\Entities\FundTransferStatus;
 use App\Participation\Entities\PaymentMethod;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
@@ -26,6 +29,7 @@ final class ActivityExpenseTest extends TestCase
         $organiser = User::factory()->create(['name' => 'Nimal Perera']);
         $activity = Activity::factory()->create();
         $activity->organisers()->attach($organiser);
+        $this->fundActivity($activity, $organiser, 40000);
 
         $response = $this->actingAs($organiser)
             ->post(route('operations.activities.expenses.store', $activity), [
@@ -56,6 +60,7 @@ final class ActivityExpenseTest extends TestCase
         $organiser = User::factory()->create();
         $activity = Activity::factory()->create();
         $activity->organisers()->attach($organiser);
+        $this->fundActivity($activity, $organiser, 15000);
 
         $response = $this->actingAs($organiser)
             ->post(route('operations.activities.expenses.store', $activity), [
@@ -107,6 +112,7 @@ final class ActivityExpenseTest extends TestCase
         $activity = Activity::factory()->create();
         $expense = ActivityExpense::factory()->create(['activity_id' => $activity->id, 'amount' => 10000]);
         $editor = User::factory()->mainTreasurer()->create(['name' => 'Treasurer Editor']);
+        $this->fundActivity($activity, $editor, 25000);
 
         $response = $this->actingAs($editor)
             ->patch(route('operations.activities.expenses.update', [$activity, $expense]), [
@@ -242,6 +248,7 @@ final class ActivityExpenseTest extends TestCase
         $activity = Activity::factory()->create();
         $activity->organisers()->attach($organiser);
         $expense = ActivityExpense::factory()->create(['activity_id' => $activity->id, 'amount' => 10000]);
+        $this->fundActivity($activity, $organiser, 12500);
 
         $response = $this->actingAs($organiser)
             ->patch(route('operations.activities.expenses.update', [$activity, $expense]), [
@@ -285,5 +292,22 @@ final class ActivityExpenseTest extends TestCase
         $response->assertSee('data-payment-old-amount="0"', false);
         $response->assertSee('data-payment-old-note="Draft note"', false);
         $this->assertSame('10000.00', $expense->fresh()->amount);
+    }
+
+    private function fundActivity(Activity $activity, User $organiser, float $amount): void
+    {
+        $mainTreasurer = User::factory()->mainTreasurer()->create();
+
+        FundTransfer::factory()->create([
+            'batch_id' => null,
+            'activity_id' => $activity->getKey(),
+            'direction' => FundTransferDirection::MainToOrganiser,
+            'from_user_id' => $mainTreasurer->getKey(),
+            'from_user_name' => $mainTreasurer->name,
+            'to_user_id' => $organiser->getKey(),
+            'to_user_name' => $organiser->name,
+            'amount' => $amount,
+            'status' => FundTransferStatus::Confirmed,
+        ]);
     }
 }

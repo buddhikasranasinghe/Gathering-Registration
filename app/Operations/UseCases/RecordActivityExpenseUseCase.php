@@ -8,12 +8,16 @@ use App\Operations\Entities\ActivityDocument;
 use App\Operations\Entities\ActivityExpense;
 use App\Operations\Services\ActivityDocumentStorage;
 use App\Operations\UseCases\Requests\RecordActivityExpenseRequest;
+use App\Participation\Services\FundTransferService;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final class RecordActivityExpenseUseCase
 {
-    public function __construct(private ActivityDocumentStorage $storage) {}
+    public function __construct(
+        private readonly ActivityDocumentStorage $storage,
+        private readonly FundTransferService $transfers,
+    ) {}
 
     /**
      * @throws Throwable
@@ -43,6 +47,13 @@ final class RecordActivityExpenseUseCase
 
         try {
             return DB::transaction(function () use ($request, $stored): ActivityExpense {
+                $this->transfers->fundActivityExpense(
+                    $request->activity,
+                    $request->recordedBy,
+                    $request->amount,
+                    $request->paidAt,
+                );
+
                 $expense = ActivityExpense::query()->create([
                     'activity_id' => $request->activity->getKey(),
                     'amount' => $request->amount,
