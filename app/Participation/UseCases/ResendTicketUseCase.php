@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Participation\UseCases;
 
+use App\Participation\Entities\Participant;
 use App\Participation\IO\Mail\TicketMail;
 use App\Participation\Services\TicketStorage;
 use App\Participation\UseCases\Requests\ResendTicketRequest;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class ResendTicketUseCase
@@ -36,7 +39,28 @@ final class ResendTicketUseCase
         $participant = $ticket->participant;
 
         if ($participant !== null && $participant->email === null) {
-            $participant->forceFill(['email' => $request->recipient])->save();
+            $this->copyRecipientEmailToParticipant($participant, $request->recipient);
+        }
+    }
+
+    /**
+     * The email column is unique, so a recipient owned by another participant is left alone.
+     */
+    private function copyRecipientEmailToParticipant(Participant $participant, string $recipient): void
+    {
+        $taken = Participant::query()
+            ->whereKeyNot($participant->getKey())
+            ->whereRaw('LOWER(email) = ?', [Str::lower($recipient)])
+            ->exists();
+
+        if ($taken) {
+            return;
+        }
+
+        try {
+            $participant->forceFill(['email' => $recipient])->save();
+        } catch (QueryException $exception) {
+            report($exception);
         }
     }
 }
