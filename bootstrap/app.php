@@ -6,6 +6,7 @@ use App\Foundation\IO\Console\Commands\PruneIncomingUploadsCommand;
 use App\Identity\IO\Console\Commands\BackfillUserNicknamesCommand;
 use App\Identity\IO\Http\Middleware\EnsureDutyArea;
 use App\Identity\IO\Http\Middleware\ResolveActiveDuty;
+use App\Participation\IO\Console\Commands\BackfillParticipantEmailsCommand;
 use App\Participation\IO\Console\Commands\RegenerateTicketPdfsCommand;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withCommands([
+        BackfillParticipantEmailsCommand::class,
         BackfillUserNicknamesCommand::class,
         PruneIncomingUploadsCommand::class,
         RegenerateTicketPdfsCommand::class,
