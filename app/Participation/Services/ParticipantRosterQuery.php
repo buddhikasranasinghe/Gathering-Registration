@@ -6,6 +6,7 @@ namespace App\Participation\Services;
 
 use App\Identity\Entities\User;
 use App\Participation\Entities\AttendanceStatus;
+use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantProgressStatus;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,7 +83,14 @@ final class ParticipantRosterQuery
     }
 
     /**
-     * @return array{willing: int, confirmed: int, tentative: int}
+     * Attendance and payment counts, grouped by batch.
+     *
+     * @return array{
+     *     willing: int,
+     *     confirmed: int,
+     *     tentative: int,
+     *     rows: array<int, array{batchId: ?int, name: string, willing: int, confirmed: int, tentative: int}>
+     * }
      */
     public function stats(User $user): array
     {
@@ -95,13 +103,33 @@ final class ParticipantRosterQuery
         $requiredAmount = $this->requiredAmountExpression();
         $confirmedCondition = "(({$activeTicket}) OR (NOT {$activeTicket} AND {$householdPaid} >= {$requiredAmount} AND ({$requiredAmount} > 0 OR {$householdPaid} > 0)))";
 
+        $counts = (clone $people)
+            ->select('batch_id')
+            ->selectRaw('SUM(CASE WHEN attendance_status = ? THEN 1 ELSE 0 END) AS willing', [$attending])
+            ->selectRaw('SUM(CASE WHEN attendance_status = ? AND '.$confirmedCondition.' THEN 1 ELSE 0 END) AS confirmed', [$attending])
+            ->selectRaw('SUM(CASE WHEN attendance_status = ? THEN 1 ELSE 0 END) AS tentative', [$tentative])
+            ->groupBy('batch_id')
+            ->toBase()
+            ->get();
+
+        $groups = $counts->keyBy(fn (object $row): string => $row->batch_id === null ? 'unassigned' : (string) $row->batch_id);
+
+        $rows = Batch::query()
+            ->whereIn('id', $counts->pluck('batch_id')->filter()->unique()->values())
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Batch $batch): array => $this->statsRow($batch->name, $batch->id, $groups->get((string) $batch->id)))
+            ->all();
+
+        if ($groups->has('unassigned')) {
+            $rows[] = $this->statsRow('Unassigned', null, $groups->get('unassigned'));
+        }
+
         return [
-            'willing' => (clone $people)->where('attendance_status', $attending)->count(),
-            'confirmed' => (clone $people)
-                ->where('attendance_status', $attending)
-                ->whereRaw($confirmedCondition)
-                ->count(),
-            'tentative' => (clone $people)->where('attendance_status', $tentative)->count(),
+            'willing' => (int) $counts->sum(fn (object $row): int => (int) $row->willing),
+            'confirmed' => (int) $counts->sum(fn (object $row): int => (int) $row->confirmed),
+            'tentative' => (int) $counts->sum(fn (object $row): int => (int) $row->tentative),
+            'rows' => $rows,
         ];
     }
 
@@ -121,6 +149,20 @@ final class ParticipantRosterQuery
         }
 
         return $query->where('batch_id', $user->batch_id);
+    }
+
+    /**
+     * @return array{batchId: ?int, name: string, willing: int, confirmed: int, tentative: int}
+     */
+    private function statsRow(string $name, ?int $batchId, ?object $counts): array
+    {
+        return [
+            'batchId' => $batchId,
+            'name' => $name,
+            'willing' => (int) ($counts->willing ?? 0),
+            'confirmed' => (int) ($counts->confirmed ?? 0),
+            'tentative' => (int) ($counts->tentative ?? 0),
+        ];
     }
 
     private function applyStatusFilter(Builder $query, ?ParticipantProgressStatus $status): void

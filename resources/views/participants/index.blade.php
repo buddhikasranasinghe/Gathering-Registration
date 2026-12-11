@@ -29,9 +29,30 @@
     @endif
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
-        <x-ui.stat-card label="Willing to attend" :value="$stats['willing']" tone="violet" hint="Primary, spouse and child marked Attending" />
-        <x-ui.stat-card label="Confirmed" :value="$stats['confirmed']" tone="emerald" hint="Payment complete or ticket issued" />
-        <x-ui.stat-card label="Tentative" :value="$stats['tentative']" tone="amber" hint="Not confirmed yet" />
+        <x-ui.stat-card
+            label="Willing to attend"
+            :value="$stats['willing']"
+            tone="violet"
+            hint="Primary, spouse and child marked Attending"
+            info-panel="participant-stats-willing"
+            data-stats-willing="{{ $stats['willing'] }}"
+        />
+        <x-ui.stat-card
+            label="Confirmed"
+            :value="$stats['confirmed']"
+            tone="emerald"
+            hint="Payment complete or ticket issued"
+            info-panel="participant-stats-confirmed"
+            data-stats-confirmed="{{ $stats['confirmed'] }}"
+        />
+        <x-ui.stat-card
+            label="Tentative"
+            :value="$stats['tentative']"
+            tone="amber"
+            hint="Not confirmed yet"
+            info-panel="participant-stats-tentative"
+            data-stats-tentative="{{ $stats['tentative'] }}"
+        />
     </div>
 
     <section class="glass overflow-hidden">
@@ -178,4 +199,68 @@
             </div>
         @endif
     </section>
+
+    @foreach ([
+        ['id' => 'participant-stats-willing', 'title' => 'Willing to attend breakdown', 'metric' => 'willing', 'caption' => 'Primary, spouse and child marked Attending'],
+        ['id' => 'participant-stats-confirmed', 'title' => 'Confirmed breakdown', 'metric' => 'confirmed', 'caption' => 'Payment complete or ticket issued'],
+        ['id' => 'participant-stats-tentative', 'title' => 'Tentative breakdown', 'metric' => 'tentative', 'caption' => 'Not confirmed yet'],
+    ] as $panel)
+        <x-ui.slide-over id="{{ $panel['id'] }}" :title="$panel['title']" :description="$panel['caption']">
+            <div class="space-y-5">
+                <div class="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/12 via-fuchsia-500/[0.06] to-transparent p-4 dark:border-violet-400/20">
+                    <span aria-hidden="true" class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br from-purple-600 to-fuchsia-500 opacity-20 blur-2xl"></span>
+
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">Total {{ $panel['metric'] }}</p>
+                    <p class="mt-1 font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-white" data-breakdown-total="{{ $stats[$panel['metric']] }}">
+                        {{ $stats[$panel['metric']] }}
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $panel['caption'] }}</p>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between gap-3 border-b border-slate-300/40 pb-2 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:border-white/10 dark:text-slate-400">
+                        <span>Batch</span>
+                        <span>{{ ucfirst($panel['metric']) }}</span>
+                    </div>
+
+                    <ul class="divide-y divide-slate-300/30 dark:divide-white/5">
+                        @forelse ($stats['rows'] as $row)
+                            <li
+                                class="flex items-start justify-between gap-4 py-3"
+                                data-stats-batch-name="{{ $row['name'] }}"
+                                data-stats-batch-willing="{{ $row['willing'] }}"
+                                data-stats-batch-confirmed="{{ $row['confirmed'] }}"
+                                data-stats-batch-tentative="{{ $row['tentative'] }}"
+                            >
+                                <div class="min-w-0">
+                                    <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $row['name'] }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                        {{ $row['willing'] }} willing &middot; {{ $row['confirmed'] }} confirmed &middot; {{ $row['tentative'] }} tentative
+                                    </p>
+                                </div>
+
+                                <p class="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ $row[$panel['metric']] }}</p>
+                            </li>
+                        @empty
+                            <li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                                No participants yet.
+                            </li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
+
+            <x-slot:footer>
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">Total {{ $panel['metric'] }}</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            {{ count($stats['rows']) }} {{ count($stats['rows']) === 1 ? 'batch' : 'batches' }}
+                        </p>
+                    </div>
+                    <p class="font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ $stats[$panel['metric']] }}</p>
+                </div>
+            </x-slot:footer>
+        </x-ui.slide-over>
+    @endforeach
 </x-layouts.app>

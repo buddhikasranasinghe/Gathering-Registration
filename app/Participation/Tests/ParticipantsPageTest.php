@@ -137,7 +137,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertSee('Relations');
         $response->assertSee('Ruwani Perera (spouse)', false);
         $response->assertDontSee('Spouse attending');
-        $response->assertViewHas('stats', ['willing' => 2, 'confirmed' => 0, 'tentative' => 0]);
+        $response->assertViewHas('stats', $this->statsMatch(['willing' => 2, 'confirmed' => 0, 'tentative' => 0]));
     }
 
     #[Test]
@@ -162,7 +162,7 @@ final class ParticipantsPageTest extends TestCase
             ->get(route('participants.index'));
 
         $response->assertOk();
-        $response->assertViewHas('stats', ['willing' => 3, 'confirmed' => 2, 'tentative' => 2]);
+        $response->assertViewHas('stats', $this->statsMatch(['willing' => 3, 'confirmed' => 2, 'tentative' => 2]));
         $response->assertSee('Willing to attend');
         $response->assertSee('Confirmed');
         $response->assertSee('Tentative');
@@ -181,7 +181,7 @@ final class ParticipantsPageTest extends TestCase
             ->get(route('participants.index'));
 
         $response->assertOk();
-        $response->assertViewHas('stats', ['willing' => 0, 'confirmed' => 0, 'tentative' => 1]);
+        $response->assertViewHas('stats', $this->statsMatch(['willing' => 0, 'confirmed' => 0, 'tentative' => 1]));
     }
 
     #[Test]
@@ -195,7 +195,7 @@ final class ParticipantsPageTest extends TestCase
             ->get(route('participants.index'));
 
         $response->assertOk();
-        $response->assertViewHas('stats', ['willing' => 2, 'confirmed' => 2, 'tentative' => 0]);
+        $response->assertViewHas('stats', $this->statsMatch(['willing' => 2, 'confirmed' => 2, 'tentative' => 0]));
     }
 
     #[Test]
@@ -239,7 +239,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertOk();
         $response->assertSee($member->name);
         $response->assertDontSee('Other Batch Member');
-        $response->assertViewHas('stats', ['willing' => 1, 'confirmed' => 0, 'tentative' => 1]);
+        $response->assertViewHas('stats', $this->statsMatch(['willing' => 1, 'confirmed' => 0, 'tentative' => 1]));
     }
 
     #[Test]
@@ -316,6 +316,47 @@ final class ParticipantsPageTest extends TestCase
         $this->assertBatchRosterIsShown($response);
     }
 
+    #[Test]
+    public function when_the_stats_breakdown_is_shown_then_rows_are_grouped_by_batch(): void
+    {
+        $batchA = Batch::factory()->create(['name' => 'Batch A']);
+        $batchB = Batch::factory()->create(['name' => 'Batch B']);
+
+        Participant::factory()->for($batchA)->create();
+        Participant::factory()->for($batchB)->tentative()->create();
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-stats-batch-name="Batch A"', false);
+        $response->assertSee('data-stats-batch-willing="1"', false);
+        $response->assertSee('data-stats-batch-name="Batch B"', false);
+        $response->assertSee('data-stats-batch-tentative="1"', false);
+    }
+
+    #[Test]
+    public function when_a_participant_has_no_batch_then_the_stats_breakdown_shows_unassigned(): void
+    {
+        Participant::factory()->create(['batch_id' => null]);
+
+        $response = $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('participants.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-stats-batch-name="Unassigned"', false);
+    }
+
+    /**
+     * @param  array{willing: int, confirmed: int, tentative: int}  $expected
+     */
+    private function statsMatch(array $expected): \Closure
+    {
+        return fn (array $stats): bool => $stats['willing'] === $expected['willing']
+            && $stats['confirmed'] === $expected['confirmed']
+            && $stats['tentative'] === $expected['tentative'];
+    }
+
     private function assertRosterShownToSuperAdmin(TestResponse $response, Participant $participant): void
     {
         $response->assertOk();
@@ -337,7 +378,7 @@ final class ParticipantsPageTest extends TestCase
         $response->assertDontSee('Import spreadsheet');
         $response->assertDontSee('Spreadsheet import');
         $response->assertDontSee('Import history');
-        $response->assertDontSee('data-slide-over-open=', false);
+        $response->assertDontSee('data-slide-over-open="participant-import-panel"', false);
         $response->assertViewHas('canImport', false);
     }
 
