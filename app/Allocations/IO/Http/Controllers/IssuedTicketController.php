@@ -25,6 +25,7 @@ class IssuedTicketController extends Controller
             'tickets' => $ticketsPage,
             'allocationTypes' => $allocationTypes,
             'issuesByTicket' => $tickets->issuesByTicket($ticketsPage, $allocationTypes),
+            'attendance' => $tickets->attendanceSummary($user),
             'filters' => $filters,
         ]);
     }

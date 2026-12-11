@@ -7,12 +7,15 @@ namespace App\Allocations\Services;
 use App\Allocations\Entities\AllocationIssue;
 use App\Allocations\Entities\AllocationType;
 use App\Identity\Entities\User;
+use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
+use App\Participation\Entities\Participant;
 use App\Participation\Entities\TicketStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 final class IssuedTicketQuery
 {
@@ -32,27 +35,120 @@ final class IssuedTicketQuery
      */
     public function tickets(User $user, array $filters): LengthAwarePaginator
     {
-        $query = IssuedTicket::query()
+        $query = $this->queryFor($user)
             ->with(['participant:id,name,batch_id', 'participant.batch:id,name'])
-            ->where('status', TicketStatus::Active)
             ->orderBy('ticket_number');
-
-        if ($user->activeIsBatchScoped()) {
-            if ($user->batch_id === null) {
-                $query->whereRaw('1 = 0');
-            } else {
-                $query->whereHas(
-                    'participant',
-                    fn (Builder $participant): Builder => $participant->where('batch_id', $user->batch_id),
-                );
-            }
-        }
 
         if ($filters['search'] !== '') {
             $query->whereLike('ticket_number', '%'.$filters['search'].'%');
         }
 
         return $query->paginate(25)->withQueryString();
+    }
+
+    /**
+     * Attending people covered by active tickets, and how many of them have arrived.
+     *
+     * Only people marked as Attending count; tentative and non-attending people
+     * are left out even when a ticket covers them. A person covered by several
+     * tickets is counted once. Rows group the same counts by the person's batch.
+     *
+     * @return array{
+     *     expected: int,
+     *     attended: int,
+     *     pending: int,
+     *     rows: array<int, array{batchId: ?int, name: string, expected: int, attended: int, pending: int}>
+     * }
+     */
+    public function attendanceSummary(User $user): array
+    {
+        $expected = [];
+        $attended = [];
+
+        $this->queryFor($user)
+            ->with('participant:id,name,batch_id,primary_participant_id')
+            ->chunkById(200, function (Collection $tickets) use (&$expected, &$attended): void {
+                $rootIds = $tickets->pluck('participant')
+                    ->filter()
+                    ->map(fn (Participant $participant): int => $participant->primary_participant_id ?? $participant->getKey())
+                    ->unique()
+                    ->values();
+
+                $households = Participant::query()
+                    ->where(function (Builder $query) use ($rootIds): void {
+                        $query->whereIn('id', $rootIds)->orWhereIn('primary_participant_id', $rootIds);
+                    })
+                    ->get(['id', 'name', 'batch_id', 'primary_participant_id', 'attendance_status', 'attending', 'attended_at'])
+                    ->groupBy(fn (Participant $participant): int => $participant->primary_participant_id ?? $participant->getKey());
+
+                foreach ($tickets as $ticket) {
+                    $holder = $ticket->participant;
+
+                    if ($holder === null) {
+                        continue;
+                    }
+
+                    $rootId = $holder->primary_participant_id ?? $holder->getKey();
+                    $holderBatch = $this->batchKey($holder->batch_id);
+                    $byName = $households->get($rootId, collect())
+                        ->keyBy(fn (Participant $participant): string => $this->nameKey($participant->name));
+
+                    foreach ($ticket->attendees ?? [] as $attendee) {
+                        $name = $this->nameKey((string) ($attendee['name'] ?? ''));
+                        $participant = $byName->get($name);
+
+                        if ($participant === null) {
+                            $expected['unmatched:'.$rootId.':'.$name] = $holderBatch;
+
+                            continue;
+                        }
+
+                        if (! $participant->isAttending()) {
+                            continue;
+                        }
+
+                        $key = $participant->getKey();
+                        $expected[$key] = $this->batchKey($participant->batch_id);
+
+                        if ($participant->attended_at !== null) {
+                            $attended[$key] = true;
+                        }
+                    }
+                }
+            });
+
+        $groups = [];
+
+        foreach ($expected as $key => $batchKey) {
+            $groups[$batchKey]['expected'] = ($groups[$batchKey]['expected'] ?? 0) + 1;
+
+            if (isset($attended[$key])) {
+                $groups[$batchKey]['attended'] = ($groups[$batchKey]['attended'] ?? 0) + 1;
+            }
+        }
+
+        $batchIds = array_map('intval', array_values(array_filter(
+            array_keys($groups),
+            fn (int|string $key): bool => (string) $key !== 'unassigned',
+        )));
+
+        $rows = Batch::query()
+            ->whereIn('id', $batchIds)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Batch $batch): array => $this->breakdownRow($batch->name, $batch->id, $groups[(string) $batch->id] ?? []))
+            ->all();
+
+        if (isset($groups['unassigned'])) {
+            $rows[] = $this->breakdownRow('Unassigned', null, $groups['unassigned']);
+        }
+
+        return [
+            'expected' => count($expected),
+            'attended' => count($attended),
+            'pending' => count($expected) - count($attended),
+            'rows' => $rows,
+        ];
     }
 
     /**
@@ -92,5 +188,56 @@ final class IssuedTicketQuery
             ->whereIn('allocation_type_id', $allocationTypes->pluck('id'))
             ->get()
             ->groupBy('issued_ticket_id');
+    }
+
+    /**
+     * Active tickets the user is allowed to see.
+     *
+     * @return Builder<IssuedTicket>
+     */
+    private function queryFor(User $user): Builder
+    {
+        $query = IssuedTicket::query()->where('status', TicketStatus::Active);
+
+        if ($user->activeIsBatchScoped()) {
+            if ($user->batch_id === null) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereHas(
+                    'participant',
+                    fn (Builder $participant): Builder => $participant->where('batch_id', $user->batch_id),
+                );
+            }
+        }
+
+        return $query;
+    }
+
+    private function nameKey(string $name): string
+    {
+        return Str::lower(Str::squish($name));
+    }
+
+    private function batchKey(?int $batchId): string
+    {
+        return $batchId === null ? 'unassigned' : (string) $batchId;
+    }
+
+    /**
+     * @param  array{expected?: int, attended?: int}  $counts
+     * @return array{batchId: ?int, name: string, expected: int, attended: int, pending: int}
+     */
+    private function breakdownRow(string $name, ?int $batchId, array $counts): array
+    {
+        $expected = $counts['expected'] ?? 0;
+        $attended = $counts['attended'] ?? 0;
+
+        return [
+            'batchId' => $batchId,
+            'name' => $name,
+            'expected' => $expected,
+            'attended' => $attended,
+            'pending' => $expected - $attended,
+        ];
     }
 }

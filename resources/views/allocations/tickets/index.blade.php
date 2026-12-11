@@ -5,6 +5,33 @@
         description="Read-only list of active tickets. Open a ticket to see who it covers and what was issued."
     />
 
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <x-ui.stat-card
+            label="Expected"
+            :value="$attendance['expected']"
+            tone="violet"
+            hint="Attending people covered by active tickets"
+            info-panel="attendance-expected"
+            data-attendance-expected="{{ $attendance['expected'] }}"
+        />
+        <x-ui.stat-card
+            label="Attended"
+            :value="$attendance['attended']"
+            tone="emerald"
+            hint="Marked as arrived at the counter"
+            info-panel="attendance-attended"
+            data-attendance-attended="{{ $attendance['attended'] }}"
+        />
+        <x-ui.stat-card
+            label="Pending"
+            :value="$attendance['pending']"
+            tone="amber"
+            hint="Expected but not arrived yet"
+            info-panel="attendance-pending"
+            data-attendance-pending="{{ $attendance['pending'] }}"
+        />
+    </div>
+
     <section class="glass overflow-hidden">
         <form
             method="GET"
@@ -93,6 +120,70 @@
             </div>
         @endif
     </section>
+
+    @foreach ([
+        ['id' => 'attendance-expected', 'title' => 'Expected breakdown', 'metric' => 'expected', 'caption' => 'Attending people covered by active tickets'],
+        ['id' => 'attendance-attended', 'title' => 'Attended breakdown', 'metric' => 'attended', 'caption' => 'People marked as arrived at the counter'],
+        ['id' => 'attendance-pending', 'title' => 'Pending breakdown', 'metric' => 'pending', 'caption' => 'Expected people who have not arrived yet'],
+    ] as $panel)
+        <x-ui.slide-over id="{{ $panel['id'] }}" :title="$panel['title']" :description="$panel['caption']">
+            <div class="space-y-5">
+                <div class="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/12 via-fuchsia-500/[0.06] to-transparent p-4 dark:border-violet-400/20">
+                    <span aria-hidden="true" class="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br from-purple-600 to-fuchsia-500 opacity-20 blur-2xl"></span>
+
+                    <p class="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">Total {{ $panel['metric'] }}</p>
+                    <p class="mt-1 font-display text-3xl font-semibold tabular-nums text-slate-900 dark:text-white" data-breakdown-total="{{ $attendance[$panel['metric']] }}">
+                        {{ $attendance[$panel['metric']] }}
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $panel['caption'] }}</p>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between gap-3 border-b border-slate-300/40 pb-2 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:border-white/10 dark:text-slate-400">
+                        <span>Batch</span>
+                        <span>{{ ucfirst($panel['metric']) }}</span>
+                    </div>
+
+                    <ul class="divide-y divide-slate-300/30 dark:divide-white/5">
+                        @forelse ($attendance['rows'] as $row)
+                            <li
+                                class="flex items-start justify-between gap-4 py-3"
+                                data-batch-name="{{ $row['name'] }}"
+                                data-batch-expected="{{ $row['expected'] }}"
+                                data-batch-attended="{{ $row['attended'] }}"
+                                data-batch-pending="{{ $row['pending'] }}"
+                            >
+                                <div class="min-w-0">
+                                    <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $row['name'] }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                        {{ $row['attended'] }} attended of {{ $row['expected'] }} expected
+                                    </p>
+                                </div>
+
+                                <p class="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ $row[$panel['metric']] }}</p>
+                            </li>
+                        @empty
+                            <li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                                No attending people covered by active tickets yet.
+                            </li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
+
+            <x-slot:footer>
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">Total {{ $panel['metric'] }}</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            {{ count($attendance['rows']) }} {{ count($attendance['rows']) === 1 ? 'batch' : 'batches' }}
+                        </p>
+                    </div>
+                    <p class="font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ $attendance[$panel['metric']] }}</p>
+                </div>
+            </x-slot:footer>
+        </x-ui.slide-over>
+    @endforeach
 
     @foreach ($tickets as $ticket)
         @php
