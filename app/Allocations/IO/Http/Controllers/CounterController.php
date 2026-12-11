@@ -50,9 +50,20 @@ class CounterController extends Controller
 
     public function storeEmail(SaveAttendeeEmailRequest $request, Participant $participant): RedirectResponse
     {
-        $participant->forceFill(['email' => $request->string('email')->toString()])->save();
+        $marking = $participant->attended_at === null;
 
-        return $this->backToTicket($request, 'Email saved for '.$participant->name.'.');
+        $participant->forceFill([
+            'email' => $request->string('email')->toString(),
+            'attended_at' => $marking ? now() : $participant->attended_at,
+            'attended_marked_by' => $marking ? $request->user()?->getKey() : $participant->attended_marked_by,
+        ])->save();
+
+        return $this->backToTicket(
+            $request,
+            $marking
+                ? 'Email saved and '.$participant->name.' marked as arrived.'
+                : 'Email saved for '.$participant->name.'.',
+        );
     }
 
     public function toggleAttendance(MarkAttendeeAttendanceRequest $request, Participant $participant): RedirectResponse

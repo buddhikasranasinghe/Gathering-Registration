@@ -86,8 +86,9 @@
                 <ul class="mt-2 divide-y divide-slate-300/30 dark:divide-white/5">
                     @foreach ($details['attendees'] as $attendee)
                         @php($attendeeParticipant = $attendee['participant'])
+                        @php($emailStatus = $attendee['email'] !== null ? 'exists' : ($attendee['campus'] ? 'missing' : 'not-campus'))
 
-                        <li class="py-3" data-counter-attendee="{{ $attendeeParticipant?->id }}">
+                        <li class="py-3" data-counter-attendee="{{ $attendeeParticipant?->id }}" data-attendee-email-status="{{ $emailStatus }}">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ $attendee['name'] ?: 'Unnamed attendee' }}</p>
@@ -102,40 +103,40 @@
                                 <div class="flex flex-wrap items-center gap-2">
                                     @if ($attendeeParticipant === null)
                                         <x-ui.badge tone="neutral">No participant record</x-ui.badge>
-                                    @else
-                                        <x-ui.badge :tone="$attendee['campus'] ? 'violet' : 'neutral'" data-attendee-campus="{{ $attendee['campus'] ? '1' : '0' }}">
-                                            {{ $attendee['campus'] ? 'Campus' : 'Not campus' }}
-                                        </x-ui.badge>
+                                    @elseif ($attendee['email'] !== null)
+                                        <x-ui.badge tone="emerald">Email already exists</x-ui.badge>
+                                    @elseif ($attendee['campus'])
+                                        <x-ui.badge tone="amber">Need to collect email</x-ui.badge>
                                     @endif
                                 </div>
                             </div>
 
                             @if ($attendeeParticipant !== null)
-                                <div class="mt-2 flex flex-wrap items-center gap-2">
-                                    @if ($attendee['campus'] && $attendee['email'] === null)
-                                        <form method="POST" action="{{ route('allocations.counter.attendees.email', $attendeeParticipant) }}" class="flex min-w-48 flex-1 flex-wrap items-center gap-2">
-                                            @csrf
-                                            <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
-                                            <input
-                                                name="email"
-                                                type="email"
-                                                required
-                                                placeholder="name@example.com"
-                                                aria-label="Email for {{ $attendee['name'] }}"
-                                                class="field min-w-40 flex-1"
-                                            >
-                                            <x-ui.button type="submit" size="sm" variant="secondary">Save email</x-ui.button>
-                                        </form>
-                                    @endif
-
-                                    <form method="POST" action="{{ route('allocations.counter.attendees.attendance', $attendeeParticipant) }}">
+                                @if ($attendee['campus'] && $attendee['email'] === null)
+                                    <form method="POST" action="{{ route('allocations.counter.attendees.email', $attendeeParticipant) }}" class="mt-2 flex flex-wrap items-center gap-2">
                                         @csrf
                                         <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
-                                        <x-ui.button type="submit" size="sm" :variant="$attendee['attended'] ? 'primary' : 'secondary'">
-                                            {{ $attendee['attended'] ? 'Came ✓' : 'Mark came' }}
-                                        </x-ui.button>
+                                        <input
+                                            name="email"
+                                            type="email"
+                                            required
+                                            placeholder="name@example.com"
+                                            aria-label="Email for {{ $attendee['name'] }}"
+                                            class="field min-w-40 flex-1"
+                                        >
+                                        <x-ui.button type="submit" size="sm">Save &amp; mark arrived</x-ui.button>
                                     </form>
-                                </div>
+                                @else
+                                    <div class="mt-2">
+                                        <form method="POST" action="{{ route('allocations.counter.attendees.attendance', $attendeeParticipant) }}">
+                                            @csrf
+                                            <input type="hidden" name="ticket_number" value="{{ $ticket->ticket_number }}">
+                                            <x-ui.button type="submit" size="sm" variant="primary">
+                                                {{ $attendee['attended'] ? 'Arrived ✓' : 'Mark arrived' }}
+                                            </x-ui.button>
+                                        </form>
+                                    </div>
+                                @endif
                             @endif
                         </li>
                     @endforeach

@@ -132,7 +132,7 @@ final class CounterTest extends TestCase
     #[Test]
     public function when_a_covered_person_has_no_email_then_the_counter_collects_it(): void
     {
-        $this->actingAsCounter();
+        $counter = $this->actingAsCounter();
 
         $holder = Participant::factory()->create(['name' => 'Nimal Perera', 'email' => null]);
         $ticket = IssuedTicket::factory()->create([
@@ -146,8 +146,60 @@ final class CounterTest extends TestCase
         ]);
 
         $response->assertRedirect(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
-        $response->assertSessionHas('status', 'Email saved for Nimal Perera.');
+        $response->assertSessionHas('status', 'Email saved and Nimal Perera marked as arrived.');
         $this->assertSame('nimal@example.test', $holder->refresh()->email);
+        $this->assertNotNull($holder->attended_at);
+        $this->assertSame($counter->id, $holder->attended_marked_by);
+    }
+
+    #[Test]
+    public function when_the_spouse_has_no_email_then_the_same_button_saves_it_and_marks_them_arrived(): void
+    {
+        $counter = $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        $spouse = Participant::factory()->relationTo($holder, ParticipantRelation::Spouse)->create([
+            'name' => 'Kamala Perera',
+            'campus_member' => true,
+        ]);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [
+                ['name' => 'Nimal Perera', 'relation' => null],
+                ['name' => 'Kamala Perera', 'relation' => 'spouse'],
+            ],
+        ]);
+
+        $response = $this->post(route('allocations.counter.attendees.email', $spouse), [
+            'ticket_number' => $ticket->ticket_number,
+            'email' => 'kamala@example.test',
+        ]);
+
+        $response->assertSessionHas('status', 'Email saved and Kamala Perera marked as arrived.');
+        $this->assertSame('kamala@example.test', $spouse->refresh()->email);
+        $this->assertNotNull($spouse->attended_at);
+        $this->assertSame($counter->id, $spouse->attended_marked_by);
+    }
+
+    #[Test]
+    public function when_the_person_is_already_marked_then_saving_the_email_keeps_the_original_mark(): void
+    {
+        $this->actingAsCounter();
+
+        $arrivedAt = now()->subHour();
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera', 'attended_at' => $arrivedAt]);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        $response = $this->post(route('allocations.counter.attendees.email', $holder), [
+            'ticket_number' => $ticket->ticket_number,
+            'email' => 'nimal@example.test',
+        ]);
+
+        $response->assertSessionHas('status', 'Email saved for Nimal Perera.');
+        $this->assertSame($arrivedAt->toDateTimeString(), $holder->refresh()->attended_at->toDateTimeString());
     }
 
     #[Test]
@@ -171,10 +223,34 @@ final class CounterTest extends TestCase
         $response = $this->get(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
 
         $response->assertOk();
-        $response->assertSee('data-attendee-campus="0"', false);
+        $response->assertSee('data-attendee-email-status="missing"', false);
+        $response->assertSee('data-attendee-email-status="not-campus"', false);
+        $response->assertSee('Need to collect email');
         $response->assertSee('aria-label="Email for Nimal Perera"', false);
-        $response->assertSeeInOrder(['aria-label="Email for Nimal Perera"', 'Mark came'], false);
+        $response->assertSeeInOrder(['aria-label="Email for Nimal Perera"', 'Mark arrived'], false);
         $response->assertDontSee('aria-label="Email for Kamala Perera"', false);
+    }
+
+    #[Test]
+    public function when_an_attendee_already_has_an_email_then_it_is_shown_as_existing(): void
+    {
+        $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera', 'email' => 'nimal@example.test']);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        $response = $this->get(route('allocations.counter.index', ['ticket' => $ticket->ticket_number]));
+
+        $response->assertOk();
+        $response->assertSee('data-attendee-email-status="exists"', false);
+        $response->assertSee('Email already exists');
+        $response->assertSee('nimal@example.test');
+        $response->assertDontSee('Need to collect email');
+        $response->assertDontSee('aria-label="Email for Nimal Perera"', false);
+        $response->assertSee('Mark arrived');
     }
 
     #[Test]
