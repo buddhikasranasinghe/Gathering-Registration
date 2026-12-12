@@ -8,6 +8,7 @@ use App\Allocations\IO\Http\Requests\MarkAttendeeAttendanceRequest;
 use App\Allocations\IO\Http\Requests\SaveAttendeeEmailRequest;
 use App\Allocations\IO\Http\Requests\StoreAllocationIssueRequest;
 use App\Allocations\Services\CounterTicketQuery;
+use App\Allocations\Services\IssuedTicketQuery;
 use App\Allocations\UseCases\IssueAllocationUseCase;
 use App\Allocations\UseCases\Requests\IssueAllocationRequest;
 use App\Foundation\IO\Http\Controllers\Controller;
@@ -19,13 +20,16 @@ use Illuminate\View\View;
 
 class CounterController extends Controller
 {
-    public function index(Request $request, CounterTicketQuery $tickets): View
+    public function index(Request $request, CounterTicketQuery $tickets, IssuedTicketQuery $attendance): View
     {
+        /** @var User $user */
+        $user = $request->user();
         $ticketNumber = trim((string) $request->query('ticket', ''));
 
         return view('allocations.counter.index', [
             'ticketNumber' => $ticketNumber,
             'details' => $tickets->find($ticketNumber),
+            'attendance' => $attendance->attendanceSummary($user),
         ]);
     }
 

@@ -9,6 +9,7 @@ use App\Allocations\Entities\AllocationType;
 use App\Foundation\Tests\TestCase;
 use App\Identity\Entities\Duty;
 use App\Identity\Entities\User;
+use App\Participation\Entities\Batch;
 use App\Participation\Entities\IssuedTicket;
 use App\Participation\Entities\Participant;
 use App\Participation\Entities\ParticipantRelation;
@@ -542,6 +543,58 @@ final class CounterTest extends TestCase
             'allocation_type_id' => 'Choose an active allocation type.',
         ]);
         $this->assertDatabaseCount('allocation_issues', 0);
+    }
+
+    #[Test]
+    public function when_the_counter_is_opened_then_attendance_counts_and_batch_breakdown_are_shown(): void
+    {
+        $this->actingAsCounter();
+
+        $batch = Batch::factory()->create(['name' => 'Counter Batch']);
+        $arrived = Participant::factory()->for($batch)->create(['name' => 'Arrived Person', 'attended_at' => now()]);
+        $pending = Participant::factory()->for($batch)->create(['name' => 'Pending Person']);
+
+        IssuedTicket::factory()->create([
+            'participant_id' => $arrived->id,
+            'attendees' => [['name' => 'Arrived Person', 'relation' => null]],
+        ]);
+        IssuedTicket::factory()->create([
+            'participant_id' => $pending->id,
+            'attendees' => [['name' => 'Pending Person', 'relation' => null]],
+        ]);
+
+        $response = $this->get(route('allocations.counter.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-attendance-expected="2"', false);
+        $response->assertSee('data-attendance-arrived="1"', false);
+        $response->assertSee('data-attendance-pending="1"', false);
+        $response->assertSee('data-batch-name="Counter Batch"', false);
+        $response->assertSee('data-batch-expected="2"', false);
+    }
+
+    #[Test]
+    public function when_an_attendee_is_marked_arrived_then_the_arrived_count_increases(): void
+    {
+        $this->actingAsCounter();
+
+        $holder = Participant::factory()->create(['name' => 'Nimal Perera']);
+        $ticket = IssuedTicket::factory()->create([
+            'participant_id' => $holder->id,
+            'attendees' => [['name' => 'Nimal Perera', 'relation' => null]],
+        ]);
+
+        $this->get(route('allocations.counter.index'))
+            ->assertSee('data-attendance-arrived="0"', false)
+            ->assertSee('data-attendance-pending="1"', false);
+
+        $this->post(route('allocations.counter.attendees.attendance', $holder), [
+            'ticket_number' => $ticket->ticket_number,
+        ]);
+
+        $this->get(route('allocations.counter.index'))
+            ->assertSee('data-attendance-arrived="1"', false)
+            ->assertSee('data-attendance-pending="0"', false);
     }
 
     private function actingAsCounter(): User
