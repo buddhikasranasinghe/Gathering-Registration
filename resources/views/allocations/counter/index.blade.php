@@ -296,20 +296,53 @@
                     <ul class="divide-y divide-slate-300/30 dark:divide-white/5">
                         @forelse ($attendance['rows'] as $row)
                             <li
-                                class="flex items-start justify-between gap-4 py-3"
+                                class="py-1"
                                 data-batch-name="{{ $row['name'] }}"
                                 data-batch-expected="{{ $row['expected'] }}"
                                 data-batch-attended="{{ $row['attended'] }}"
                                 data-batch-pending="{{ $row['pending'] }}"
                             >
-                                <div class="min-w-0">
-                                    <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $row['name'] }}</p>
-                                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                        {{ $row['attended'] }} arrived of {{ $row['expected'] }} expected
-                                    </p>
-                                </div>
+                                <details class="group">
+                                    <summary class="flex cursor-pointer list-none items-center justify-between gap-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 [&::-webkit-details-marker]:hidden">
+                                        <div class="min-w-0">
+                                            <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $row['name'] }}</p>
+                                            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                                {{ $row['attended'] }} arrived of {{ $row['expected'] }} expected
+                                            </p>
+                                        </div>
 
-                                <p class="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ $row[$panel['metric']] }}</p>
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <p class="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ $row[$panel['metric']] }}</p>
+                                            <x-ui.icon name="chevron-down" class="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180 dark:text-slate-500" />
+                                        </div>
+                                    </summary>
+
+                                    <ul class="mb-2 ml-1 space-y-1.5 border-l border-slate-300/40 pl-3 dark:border-white/10">
+                                        @forelse (collect($row['people'])->filter(fn (array $person): bool => match ($panel['metric']) {
+                                            'attended' => $person['arrived'],
+                                            'pending' => ! $person['arrived'],
+                                            default => true,
+                                        }) as $person)
+                                            <li class="flex flex-wrap items-center justify-between gap-2 text-xs" data-panel-person="{{ $panel['metric'] }}:{{ $person['name'] }}">
+                                                <span class="font-medium text-slate-700 dark:text-slate-200">{{ $person['name'] }}</span>
+
+                                                <span class="flex items-center gap-2">
+                                                    @if ($person['phone'] !== null)
+                                                        <a href="tel:{{ $person['phone'] }}" class="link font-medium">{{ $person['phone'] }}</a>
+                                                    @else
+                                                        <span class="text-slate-400 dark:text-slate-500">No phone</span>
+                                                    @endif
+
+                                                    @if ($person['arrived'])
+                                                        <x-ui.badge tone="emerald">Arrived</x-ui.badge>
+                                                    @endif
+                                                </span>
+                                            </li>
+                                        @empty
+                                            <li class="text-xs text-slate-500 dark:text-slate-400">No people here.</li>
+                                        @endforelse
+                                    </ul>
+                                </details>
                             </li>
                         @empty
                             <li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">

@@ -57,17 +57,23 @@ final class IssuedTicketQuery
      *     expected: int,
      *     attended: int,
      *     pending: int,
-     *     rows: array<int, array{batchId: ?int, name: string, expected: int, attended: int, pending: int}>
+     *     rows: array<int, array{
+     *         batchId: ?int,
+     *         name: string,
+     *         expected: int,
+     *         attended: int,
+     *         pending: int,
+     *         people: array<int, array{id: ?int, name: string, phone: ?string, arrived: bool}>
+     *     }>
      * }
      */
     public function attendanceSummary(User $user): array
     {
-        $expected = [];
-        $attended = [];
+        $people = [];
 
         $this->queryFor($user)
             ->with('participant:id,name,batch_id,primary_participant_id')
-            ->chunkById(200, function (Collection $tickets) use (&$expected, &$attended): void {
+            ->chunkById(200, function (Collection $tickets) use (&$people): void {
                 $rootIds = $tickets->pluck('participant')
                     ->filter()
                     ->map(fn (Participant $participant): int => $participant->primary_participant_id ?? $participant->getKey())
@@ -78,7 +84,7 @@ final class IssuedTicketQuery
                     ->where(function (Builder $query) use ($rootIds): void {
                         $query->whereIn('id', $rootIds)->orWhereIn('primary_participant_id', $rootIds);
                     })
-                    ->get(['id', 'name', 'batch_id', 'primary_participant_id', 'attendance_status', 'attending', 'attended_at'])
+                    ->get(['id', 'name', 'phone', 'batch_id', 'primary_participant_id', 'attendance_status', 'attending', 'attended_at'])
                     ->groupBy(fn (Participant $participant): int => $participant->primary_participant_id ?? $participant->getKey());
 
                 foreach ($tickets as $ticket) {
@@ -98,7 +104,13 @@ final class IssuedTicketQuery
                         $participant = $byName->get($name);
 
                         if ($participant === null) {
-                            $expected['unmatched:'.$rootId.':'.$name] = $holderBatch;
+                            $people['unmatched:'.$rootId.':'.$name] ??= [
+                                'id' => null,
+                                'name' => (string) ($attendee['name'] ?? ''),
+                                'phone' => null,
+                                'batchKey' => $holderBatch,
+                                'arrived' => false,
+                            ];
 
                             continue;
                         }
@@ -108,10 +120,16 @@ final class IssuedTicketQuery
                         }
 
                         $key = $participant->getKey();
-                        $expected[$key] = $this->batchKey($participant->batch_id);
+                        $people[$key] ??= [
+                            'id' => $key,
+                            'name' => $participant->name,
+                            'phone' => $participant->phone,
+                            'batchKey' => $this->batchKey($participant->batch_id),
+                            'arrived' => false,
+                        ];
 
                         if ($participant->attended_at !== null) {
-                            $attended[$key] = true;
+                            $people[$key]['arrived'] = true;
                         }
                     }
                 }
@@ -119,13 +137,16 @@ final class IssuedTicketQuery
 
         $groups = [];
 
-        foreach ($expected as $key => $batchKey) {
+        foreach ($people as $person) {
+            $batchKey = $person['batchKey'];
             $groups[$batchKey]['expected'] = ($groups[$batchKey]['expected'] ?? 0) + 1;
 
-            if (isset($attended[$key])) {
+            if ($person['arrived']) {
                 $groups[$batchKey]['attended'] = ($groups[$batchKey]['attended'] ?? 0) + 1;
             }
         }
+
+        $attended = count(array_filter($people, fn (array $person): bool => $person['arrived']));
 
         $batchIds = array_map('intval', array_values(array_filter(
             array_keys($groups),
@@ -136,17 +157,17 @@ final class IssuedTicketQuery
             ->whereIn('id', $batchIds)
             ->orderBy('name')
             ->get(['id', 'name'])
-            ->map(fn (Batch $batch): array => $this->breakdownRow($batch->name, $batch->id, $groups[(string) $batch->id] ?? []))
+            ->map(fn (Batch $batch): array => $this->breakdownRow($batch->name, $batch->id, $groups[(string) $batch->id] ?? [], $people))
             ->all();
 
         if (isset($groups['unassigned'])) {
-            $rows[] = $this->breakdownRow('Unassigned', null, $groups['unassigned']);
+            $rows[] = $this->breakdownRow('Unassigned', null, $groups['unassigned'], $people);
         }
 
         return [
-            'expected' => count($expected),
-            'attended' => count($attended),
-            'pending' => count($expected) - count($attended),
+            'expected' => count($people),
+            'attended' => $attended,
+            'pending' => count($people) - $attended,
             'rows' => $rows,
         ];
     }
@@ -225,12 +246,21 @@ final class IssuedTicketQuery
 
     /**
      * @param  array{expected?: int, attended?: int}  $counts
-     * @return array{batchId: ?int, name: string, expected: int, attended: int, pending: int}
+     * @param  array<int|string, array{id: ?int, name: string, phone: ?string, batchKey: string, arrived: bool}>  $people
+     * @return array{
+     *     batchId: ?int,
+     *     name: string,
+     *     expected: int,
+     *     attended: int,
+     *     pending: int,
+     *     people: array<int, array{id: ?int, name: string, phone: ?string, arrived: bool}>
+     * }
      */
-    private function breakdownRow(string $name, ?int $batchId, array $counts): array
+    private function breakdownRow(string $name, ?int $batchId, array $counts, array $people): array
     {
         $expected = $counts['expected'] ?? 0;
         $attended = $counts['attended'] ?? 0;
+        $batchKey = $this->batchKey($batchId);
 
         return [
             'batchId' => $batchId,
@@ -238,6 +268,17 @@ final class IssuedTicketQuery
             'expected' => $expected,
             'attended' => $attended,
             'pending' => $expected - $attended,
+            'people' => collect($people)
+                ->filter(fn (array $person): bool => $person['batchKey'] === $batchKey)
+                ->map(fn (array $person): array => [
+                    'id' => $person['id'],
+                    'name' => $person['name'],
+                    'phone' => $person['phone'],
+                    'arrived' => $person['arrived'],
+                ])
+                ->sortBy('name')
+                ->values()
+                ->all(),
         ];
     }
 }

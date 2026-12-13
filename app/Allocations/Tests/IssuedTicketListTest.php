@@ -351,6 +351,41 @@ final class IssuedTicketListTest extends TestCase
     }
 
     #[Test]
+    public function when_the_attendance_breakdown_is_opened_then_people_are_listed_with_phone_numbers(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->create();
+        $arrived = Participant::factory()->create([
+            'name' => 'Arrived Person',
+            'phone' => '0771234567',
+            'attended_at' => now(),
+        ]);
+        $pending = Participant::factory()->create([
+            'name' => 'Pending Person',
+            'phone' => '0777654321',
+        ]);
+
+        IssuedTicket::factory()->create([
+            'participant_id' => $arrived->id,
+            'attendees' => [['name' => 'Arrived Person', 'relation' => null]],
+        ]);
+        IssuedTicket::factory()->create([
+            'participant_id' => $pending->id,
+            'attendees' => [['name' => 'Pending Person', 'relation' => null]],
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->withSession(['active_duty' => Duty::DEFAULT_VALUE])
+            ->get(route('allocations.tickets.index'));
+
+        $response->assertOk();
+        $response->assertSee('data-panel-person="attended:Arrived Person"', false);
+        $response->assertDontSee('data-panel-person="pending:Arrived Person"', false);
+        $response->assertSee('data-panel-person="pending:Pending Person"', false);
+        $response->assertDontSee('data-panel-person="attended:Pending Person"', false);
+        $response->assertSee('tel:0777654321', false);
+    }
+
+    #[Test]
     public function when_a_covered_person_has_no_batch_then_the_breakdown_shows_unassigned(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();

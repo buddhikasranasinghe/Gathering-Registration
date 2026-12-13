@@ -551,26 +551,41 @@ final class CounterTest extends TestCase
         $this->actingAsCounter();
 
         $batch = Batch::factory()->create(['name' => 'Counter Batch']);
-        $arrived = Participant::factory()->for($batch)->create(['name' => 'Arrived Person', 'attended_at' => now()]);
-        $pending = Participant::factory()->for($batch)->create(['name' => 'Pending Person']);
+        $arrived = Participant::factory()->for($batch)->create([
+            'name' => 'Arrived Person',
+            'phone' => '0771111111',
+            'attended_at' => now(),
+        ]);
+        $pending = Participant::factory()->for($batch)->create([
+            'name' => 'Pending Person',
+            'phone' => '0772222222',
+        ]);
+        $noPhone = Participant::factory()->for($batch)->create([
+            'name' => 'No Phone Person',
+            'phone' => null,
+        ]);
 
-        IssuedTicket::factory()->create([
-            'participant_id' => $arrived->id,
-            'attendees' => [['name' => 'Arrived Person', 'relation' => null]],
-        ]);
-        IssuedTicket::factory()->create([
-            'participant_id' => $pending->id,
-            'attendees' => [['name' => 'Pending Person', 'relation' => null]],
-        ]);
+        foreach ([$arrived, $pending, $noPhone] as $person) {
+            IssuedTicket::factory()->create([
+                'participant_id' => $person->id,
+                'attendees' => [['name' => $person->name, 'relation' => null]],
+            ]);
+        }
 
         $response = $this->get(route('allocations.counter.index'));
 
         $response->assertOk();
-        $response->assertSee('data-attendance-expected="2"', false);
+        $response->assertSee('data-attendance-expected="3"', false);
         $response->assertSee('data-attendance-arrived="1"', false);
-        $response->assertSee('data-attendance-pending="1"', false);
+        $response->assertSee('data-attendance-pending="2"', false);
         $response->assertSee('data-batch-name="Counter Batch"', false);
-        $response->assertSee('data-batch-expected="2"', false);
+        $response->assertSee('data-batch-expected="3"', false);
+        $response->assertSee('data-panel-person="attended:Arrived Person"', false);
+        $response->assertDontSee('data-panel-person="pending:Arrived Person"', false);
+        $response->assertSee('data-panel-person="pending:Pending Person"', false);
+        $response->assertDontSee('data-panel-person="attended:Pending Person"', false);
+        $response->assertSee('tel:0772222222', false);
+        $response->assertSee('No phone');
     }
 
     #[Test]
