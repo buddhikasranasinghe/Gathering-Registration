@@ -412,6 +412,18 @@ class User extends Authenticatable
         return $this->activeCanManageParticipants();
     }
 
+    /**
+     * Whether the active view can open the reports area.
+     */
+    public function activeCanViewReports(): bool
+    {
+        return match ($this->activeDuty()) {
+            null => $this->isSuperAdmin(),
+            Duty::MainTreasurer => true,
+            Duty::BatchTreasurer, Duty::Organiser, Duty::Counter => false,
+        };
+    }
+
     public function activeCanAccessOperations(): bool
     {
         return match ($this->activeDuty()) {

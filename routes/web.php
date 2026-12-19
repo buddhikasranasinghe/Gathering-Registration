@@ -36,12 +36,14 @@ use App\Participation\IO\Http\Controllers\DeleteRelationController;
 use App\Participation\IO\Http\Controllers\DownloadFundTransferReceiptController;
 use App\Participation\IO\Http\Controllers\DownloadIssuedTicketController;
 use App\Participation\IO\Http\Controllers\DownloadPaymentSlipController;
+use App\Participation\IO\Http\Controllers\ExportParticipantRegisterController;
 use App\Participation\IO\Http\Controllers\ExportParticipantsController;
 use App\Participation\IO\Http\Controllers\IssueTicketController;
 use App\Participation\IO\Http\Controllers\ParticipantController;
 use App\Participation\IO\Http\Controllers\ParticipantImportController;
 use App\Participation\IO\Http\Controllers\RecordPaymentController;
 use App\Participation\IO\Http\Controllers\RejectFundTransferController;
+use App\Participation\IO\Http\Controllers\ReportIndexController;
 use App\Participation\IO\Http\Controllers\ResendTicketController;
 use App\Participation\IO\Http\Controllers\ShowParticipantController;
 use App\Participation\IO\Http\Controllers\StoreFundTransferController;
@@ -108,6 +110,12 @@ Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:p
     Route::get('/participants/{participant}/payments/{payment}/slip', DownloadPaymentSlipController::class)->name('participants.payments.slip');
     Route::get('/participants/{participant}/payments/{payment}/slip/preview', StreamPaymentSlipPreviewController::class)->name('participants.payments.slip.preview');
     Route::get('/participants/{participant}/tickets/{ticket}/download', DownloadIssuedTicketController::class)->name('participants.tickets.download');
+});
+
+Route::middleware(['auth', 'role:super_admin|main_treasurer'])->group(function () {
+    Route::get('/reports', ReportIndexController::class)->name('reports.index');
+    Route::get('/reports/participant-register/export', ExportParticipantRegisterController::class)
+        ->name('reports.participant-register.export');
 });
 
 Route::middleware(['auth', 'role:super_admin|main_treasurer|admin', 'duty.area:treasury'])->group(function () {

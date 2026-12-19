@@ -37,6 +37,12 @@
             <path d="M6 14.5h4" />
             @break
 
+        @case('reports')
+            <path d="M4 20h16" />
+            <path d="M7 20v-6M12 20V8M17 20v-9" />
+            <path d="m5 9 5-4 4 2.5L19 4" />
+            @break
+
         @case('operations')
             <rect x="3.5" y="5.5" width="17" height="15" rx="2" />
             <path d="M8 3.5v4M16 3.5v4M3.5 10.5h17" />

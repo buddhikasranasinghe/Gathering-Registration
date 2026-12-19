@@ -57,6 +57,12 @@
             </x-ui.sidebar-link>
         @endif
 
+        @if ($user->activeCanViewReports())
+            <x-ui.sidebar-link :href="route('reports.index')" icon="reports" :active="request()->routeIs('reports.*')">
+                Reports
+            </x-ui.sidebar-link>
+        @endif
+
         @if ($user->activeCanAccessOperations())
             <x-ui.sidebar-link :href="route('operations.activities.index')" icon="operations" :active="request()->routeIs('operations.*')">
                 Operations
