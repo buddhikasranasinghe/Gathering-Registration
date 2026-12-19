@@ -49,10 +49,8 @@ final class ParticipantRegisterExportTest extends TestCase
         $response->assertOk();
 
         $this->assertSame([
-            ['EVENT FAMILY & ATTENDANCE REGISTER', null, null, null, null],
-            [null, null, null, null, null],
-            ['Person Type', 'Name', 'Batch', 'Total Amount Paid (LKR)', 'Attended?'],
-            ['Participant', 'Nimal Perera', '40', '17,500.00', 'Attending'],
+            ['Name', null, 'Batch', 'Paid', 'Attended'],
+            ['Nimal Perera', null, '40', '17,500.00', 'Attending'],
             ['Partner', 'Kumari Perera', '38', null, 'Tentative'],
             ['Child', 'Sahan Perera', null, null, 'Not attending'],
         ], $this->rowsFrom($response));
@@ -78,10 +76,8 @@ final class ParticipantRegisterExportTest extends TestCase
         $response->assertOk();
 
         $this->assertSame([
-            ['EVENT FAMILY & ATTENDANCE REGISTER', null, null, null, null],
-            [null, null, null, null, null],
-            ['Person Type', 'Name', 'Batch', 'Total Amount Paid (LKR)', 'Attended?'],
-            ['Participant', 'Amal Silva', null, '1,000.00', 'Attending'],
+            ['Name', null, 'Batch', 'Paid', 'Attended'],
+            ['Amal Silva', null, null, '1,000.00', 'Attending'],
         ], $this->rowsFrom($response));
     }
 

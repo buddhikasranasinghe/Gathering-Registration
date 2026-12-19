@@ -11,15 +11,14 @@ use App\Participation\Entities\ParticipantRelation;
 use App\Participation\Services\ParticipantRegisterQuery;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ExportParticipantRegisterController extends Controller
 {
-    private const HEADERS = ['Person Type', 'Name', 'Batch', 'Total Amount Paid (LKR)', 'Attended?'];
+    private const HEADERS = ['Name', null, 'Batch', 'Paid', 'Attended'];
 
     public function __invoke(Request $request, ParticipantRegisterQuery $register): StreamedResponse
     {
@@ -32,29 +31,18 @@ final class ExportParticipantRegisterController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Attendance Register');
 
-        $sheet->setCellValue('A1', 'EVENT FAMILY & ATTENDANCE REGISTER');
-        $sheet->mergeCells('A1:E1');
-        $sheet->getRowDimension(1)->setRowHeight(28);
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
-        $sheet->getStyle('A1')->getFont()->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A1')->getFill()->setFillType(Fill::FILL_SOLID);
-        $sheet->getStyle('A1')->getFill()->getStartColor()->setARGB('FF1F3864');
-        $sheet->getStyle('A1')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->fromArray(self::HEADERS, null, 'A1');
+        $sheet->getStyle('A1:E1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:E1')->getBorders()->getBottom()->setBorderStyle(Border::BORDER_THIN);
 
-        $sheet->fromArray(self::HEADERS, null, 'A3');
-        $sheet->getStyle('A3:E3')->getFont()->setBold(true);
-        $sheet->getStyle('A3:E3')->getFont()->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A3:E3')->getFill()->setFillType(Fill::FILL_SOLID);
-        $sheet->getStyle('A3:E3')->getFill()->getStartColor()->setARGB('FF2E5C8A');
-
-        $row = 4;
+        $row = 2;
 
         foreach ($register->families() as $participant) {
             $this->writeRow(
                 $sheet,
                 $row++,
-                'Participant',
                 $participant->name,
+                null,
                 $participant->batch?->name,
                 $register->householdPaid($participant),
                 $participant->attendanceStatus()->label(),
@@ -73,14 +61,14 @@ final class ExportParticipantRegisterController extends Controller
             }
         }
 
-        if ($row > 4) {
-            $sheet->getStyle('D4:D'.($row - 1))->getNumberFormat()->setFormatCode('#,##0.00');
+        if ($row > 2) {
+            $sheet->getStyle('D2:D'.($row - 1))->getNumberFormat()->setFormatCode('#,##0.00');
         }
 
-        $sheet->getColumnDimension('A')->setWidth(16);
+        $sheet->getColumnDimension('A')->setWidth(32);
         $sheet->getColumnDimension('B')->setWidth(32);
         $sheet->getColumnDimension('C')->setWidth(10);
-        $sheet->getColumnDimension('D')->setWidth(26);
+        $sheet->getColumnDimension('D')->setWidth(14);
         $sheet->getColumnDimension('E')->setWidth(16);
 
         return response()->streamDownload(function () use ($spreadsheet): void {
@@ -93,13 +81,13 @@ final class ExportParticipantRegisterController extends Controller
     private function writeRow(
         Worksheet $sheet,
         int $row,
-        string $personType,
         string $name,
+        ?string $relationName,
         ?string $batch,
         ?float $totalPaid,
         string $attended,
     ): void {
-        $sheet->fromArray([$personType, $name, $batch, $totalPaid, $attended], null, 'A'.$row);
+        $sheet->fromArray([$name, $relationName, $batch, $totalPaid, $attended], null, 'A'.$row);
     }
 
     private function personType(Participant $participant): string
