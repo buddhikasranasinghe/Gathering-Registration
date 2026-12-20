@@ -29,7 +29,7 @@ final class ParticipantRegisterQuery
                 'relatedParticipants' => fn (HasMany $query): HasMany => $query
                     ->whereNull('archived_at')
                     ->orderBy('id')
-                    ->select(['id', 'primary_participant_id', 'name', 'batch_id', 'relation', 'attendance_status', 'archived_at']),
+                    ->select(['id', 'primary_participant_id', 'name', 'batch_id', 'email', 'relation', 'attendance_status', 'archived_at']),
                 'relatedParticipants.batch:id,name',
                 'relatedParticipants.payments:id,participant_id,amount',
             ])

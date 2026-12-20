@@ -23,7 +23,7 @@ final class ExportParticipantRegisterController extends Controller
 {
     private const FONT = 'Calibri';
 
-    private const HEADERS = ['Name', null, 'Batch', 'Paid', 'Attended'];
+    private const HEADERS = ['Name', null, 'Email', 'Batch', 'Paid', 'Attended'];
 
     private const HEADER_FILL = 'FF24425C';
 
@@ -52,13 +52,13 @@ final class ExportParticipantRegisterController extends Controller
         $spreadsheet->getDefaultStyle()->getFont()->setName(self::FONT)->setSize(11);
 
         $sheet->fromArray(self::HEADERS, null, 'A1');
-        $sheet->getStyle('A1:E1')->getFont()->setBold(true)->setSize(12);
-        $sheet->getStyle('A1:E1')->getFont()->getColor()->setARGB('FFFFFFFF');
-        $sheet->getStyle('A1:E1')->getFill()->setFillType(Fill::FILL_SOLID);
-        $sheet->getStyle('A1:E1')->getFill()->getStartColor()->setARGB(self::HEADER_FILL);
-        $sheet->getStyle('A1:E1')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true)->setSize(12);
+        $sheet->getStyle('A1:F1')->getFont()->getColor()->setARGB('FFFFFFFF');
+        $sheet->getStyle('A1:F1')->getFill()->setFillType(Fill::FILL_SOLID);
+        $sheet->getStyle('A1:F1')->getFill()->getStartColor()->setARGB(self::HEADER_FILL);
+        $sheet->getStyle('A1:F1')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getStyle('A1')->getAlignment()->setIndent(1);
-        $sheet->getStyle('C1:E1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('C1:F1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension(1)->setRowHeight(26);
 
         $row = 2;
@@ -69,6 +69,7 @@ final class ExportParticipantRegisterController extends Controller
                 $row,
                 $participant->name,
                 null,
+                $participant->email,
                 $participant->batch?->name,
                 $register->householdPaid($participant),
             );
@@ -84,6 +85,7 @@ final class ExportParticipantRegisterController extends Controller
                     $row,
                     $this->personType($relation),
                     $relation->name,
+                    $relation->email,
                     $relation->batch?->name,
                     null,
                 );
@@ -97,16 +99,17 @@ final class ExportParticipantRegisterController extends Controller
         if ($row > 2) {
             $lastRow = $row - 1;
 
-            $sheet->getStyle('D2:D'.$lastRow)->getNumberFormat()->setFormatCode('#,##0.00');
-            $sheet->getStyle('A2:E'.$lastRow)->getBorders()->getBottom()->setBorderStyle(Border::BORDER_HAIR);
-            $sheet->getStyle('A2:E'.$lastRow)->getBorders()->getBottom()->getColor()->setARGB('FFD1D5DB');
+            $sheet->getStyle('E2:E'.$lastRow)->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle('A2:F'.$lastRow)->getBorders()->getBottom()->setBorderStyle(Border::BORDER_HAIR);
+            $sheet->getStyle('A2:F'.$lastRow)->getBorders()->getBottom()->getColor()->setARGB('FFD1D5DB');
         }
 
         $sheet->getColumnDimension('A')->setWidth(30);
         $sheet->getColumnDimension('B')->setWidth(30);
-        $sheet->getColumnDimension('C')->setWidth(10);
-        $sheet->getColumnDimension('D')->setWidth(16);
+        $sheet->getColumnDimension('C')->setWidth(30);
+        $sheet->getColumnDimension('D')->setWidth(10);
         $sheet->getColumnDimension('E')->setWidth(16);
+        $sheet->getColumnDimension('F')->setWidth(16);
 
         return response()->streamDownload(function () use ($spreadsheet): void {
             (new Xlsx($spreadsheet))->save('php://output');
@@ -121,14 +124,15 @@ final class ExportParticipantRegisterController extends Controller
         string $name,
         ?string $relationName,
         ?string $batch,
+        ?string $email,
         ?float $totalPaid,
     ): void {
-        $sheet->fromArray([$name, $relationName, $batch, $totalPaid], null, 'A'.$row);
+        $sheet->fromArray([$name, $relationName, $batch, $email, $totalPaid], null, 'A'.$row);
     }
 
     private function styleParticipantRow(Worksheet $sheet, int $row): void
     {
-        $range = 'A'.$row.':E'.$row;
+        $range = 'A'.$row.':F'.$row;
 
         $sheet->getRowDimension($row)->setRowHeight(22);
         $sheet->getStyle($range)->getFont()->setBold(true);
@@ -138,24 +142,24 @@ final class ExportParticipantRegisterController extends Controller
         $sheet->getStyle($range)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
         $sheet->getStyle('A'.$row)->getAlignment()->setIndent(1);
-        $sheet->getStyle('C'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('D'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle('D'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('E'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
     }
 
     private function styleRelationRow(Worksheet $sheet, int $row): void
     {
         $sheet->getRowDimension($row)->setRowHeight(20);
-        $sheet->getStyle('A'.$row.':E'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A'.$row.':F'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
         $sheet->getStyle('A'.$row)->getFont()->getColor()->setARGB(self::RELATION_TEXT);
         $sheet->getStyle('A'.$row)->getAlignment()->setIndent(3);
         $sheet->getStyle('B'.$row)->getAlignment()->setIndent(1);
-        $sheet->getStyle('C'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('D'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
     }
 
     private function styleAttended(Worksheet $sheet, int $row, AttendanceStatus $attended): void
     {
-        $cell = 'E'.$row;
+        $cell = 'F'.$row;
 
         $sheet->setCellValue($cell, $attended->label());
         $sheet->getStyle($cell)->getFont()->getColor()->setARGB($this->attendanceTextColor($attended));

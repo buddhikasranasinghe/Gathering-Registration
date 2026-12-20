@@ -26,11 +26,13 @@ final class ParticipantRegisterExportTest extends TestCase
         $primary = Participant::factory()->create([
             'name' => 'Nimal Perera',
             'batch_id' => $batchForty->id,
+            'email' => 'nimal@example.test',
             'attendance_status' => AttendanceStatus::Attending,
         ]);
         $partner = Participant::factory()->relationTo($primary, ParticipantRelation::Spouse)->create([
             'name' => 'Kumari Perera',
             'batch_id' => $batchThirtyEight->id,
+            'email' => 'kumari@example.test',
             'attendance_status' => AttendanceStatus::Tentative,
         ]);
         $child = Participant::factory()->relationTo($primary, ParticipantRelation::Child)->create([
@@ -49,10 +51,10 @@ final class ParticipantRegisterExportTest extends TestCase
         $response->assertOk();
 
         $this->assertSame([
-            ['Name', null, 'Batch', 'Paid', 'Attended'],
-            ['Nimal Perera', null, '40', '17,500.00', 'Attending'],
-            ['Partner', 'Kumari Perera', '38', null, 'Tentative'],
-            ['Child', 'Sahan Perera', null, null, 'Not attending'],
+            ['Name', null, 'Email', 'Batch', 'Paid', 'Attended'],
+            ['Nimal Perera', null, 'nimal@example.test', '40', '17,500.00', 'Attending'],
+            ['Partner', 'Kumari Perera', 'kumari@example.test', '38', null, 'Tentative'],
+            ['Child', 'Sahan Perera', null, null, null, 'Not attending'],
         ], $this->rowsFrom($response));
     }
 
@@ -76,8 +78,8 @@ final class ParticipantRegisterExportTest extends TestCase
         $response->assertOk();
 
         $this->assertSame([
-            ['Name', null, 'Batch', 'Paid', 'Attended'],
-            ['Amal Silva', null, null, '1,000.00', 'Attending'],
+            ['Name', null, 'Email', 'Batch', 'Paid', 'Attended'],
+            ['Amal Silva', null, null, null, '1,000.00', 'Attending'],
         ], $this->rowsFrom($response));
     }
 
