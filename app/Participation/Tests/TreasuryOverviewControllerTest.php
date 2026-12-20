@@ -425,11 +425,13 @@ final class TreasuryOverviewControllerTest extends TestCase
             && $totals['remaining'] === 0.0
             && $totals['refundable'] === 1000.0
             && $totals['confirmed'] === 1
+            && $totals['confirmedAttendees'] === 1
             && $totals['participants'] === 2);
         $response->assertViewHas('handovers', fn (array $handovers): bool => $handovers['totals']['receivedFromBatches'] === 1000.0
             && $handovers['totals']['toBeCollected'] === 4000.0);
         $response->assertViewHas('funds', fn (array $funds): bool => $funds['totals']['paidToActivities'] === 250.0);
-        $response->assertSeeText('Across 1 confirmed households');
+        $response->assertSeeText('1 attendee');
+        $response->assertDontSeeText('households');
     }
 
     #[Test]
@@ -456,7 +458,7 @@ final class TreasuryOverviewControllerTest extends TestCase
         $response->assertSeeText('Expected Breakdown');
         $response->assertSeeText('Batch Forty');
         $response->assertSeeText('Dasuni Perera');
-        $response->assertSeeText('1 confirmed');
+        $response->assertSeeText('1 attendee');
         $response->assertSeeText('4,000.00');
         $response->assertDontSeeText('Batch Thirty');
         $response->assertViewHas('batchTreasurers', fn ($treasurers): bool => $treasurers->get($forty->id) === 'Dasuni Perera');

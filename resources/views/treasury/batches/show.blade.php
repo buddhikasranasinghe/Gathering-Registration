@@ -37,7 +37,7 @@
                     label="Expected"
                     :value="number_format($totals['expected'], 2)"
                     tone="violet"
-                    hint="Across {{ $totals['participants'] }} households"
+                    :hint="$totals['confirmedAttendees'].' '.($totals['confirmedAttendees'] === 1 ? 'attendee' : 'attendees')"
                 />
                 <x-ui.stat-card
                     label="Collected"
@@ -381,4 +381,5 @@
             />
         </section>
     @endif
+
 </x-layouts.app>

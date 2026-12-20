@@ -115,7 +115,7 @@
                     label="Expected"
                     :value="number_format($totals['expected'], 2)"
                     tone="violet"
-                    hint="Across {{ $totals['confirmed'] }} confirmed households"
+                    :hint="$totals['confirmedAttendees'].' '.($totals['confirmedAttendees'] === 1 ? 'attendee' : 'attendees')"
                     infoPanel="expected-breakdown"
                 />
                 <x-ui.stat-card
@@ -286,7 +286,7 @@
                             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">LKR</span>
                             {{ number_format($totals['expected'], 2) }}
                         </p>
-                        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Across {{ $totals['confirmed'] }} confirmed households</p>
+                        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $totals['confirmedAttendees'] }} attending {{ $totals['confirmedAttendees'] === 1 ? 'person' : 'people' }}</p>
                     </div>
 
                     <div>
@@ -307,7 +307,7 @@
                                     <div class="min-w-0">
                                         <div class="flex flex-wrap items-center gap-2">
                                             <p class="font-display text-sm font-semibold text-slate-900 dark:text-white">{{ $group['name'] }}</p>
-                                            <x-ui.badge tone="violet">{{ $group['confirmed'] }} confirmed</x-ui.badge>
+                                            <x-ui.badge tone="violet">{{ $group['confirmedAttendees'] }} {{ $group['confirmedAttendees'] === 1 ? 'attendee' : 'attendees' }}</x-ui.badge>
                                         </div>
                                         <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                             {{ $treasurer ?? 'No treasurer assigned' }}
@@ -318,7 +318,7 @@
                                 </li>
                             @empty
                                 <li class="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-                                    No confirmed households yet.
+                                    No confirmed attendees yet.
                                 </li>
                             @endforelse
                         </ul>
@@ -330,7 +330,7 @@
                         <div>
                             <p class="text-sm font-semibold text-slate-900 dark:text-white">Total Expected</p>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
-                                {{ $expectedRows->count() }} {{ $expectedRows->count() === 1 ? 'batch' : 'batches' }} &middot; {{ $totals['confirmed'] }} confirmed households
+                                {{ $expectedRows->count() }} {{ $expectedRows->count() === 1 ? 'batch' : 'batches' }} &middot; {{ $totals['confirmedAttendees'] }} {{ $totals['confirmedAttendees'] === 1 ? 'attendee' : 'attendees' }}
                             </p>
                         </div>
                         <p class="font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ number_format($totals['expected'], 2) }}</p>

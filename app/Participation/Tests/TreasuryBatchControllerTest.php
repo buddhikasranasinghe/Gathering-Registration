@@ -9,6 +9,7 @@ use App\Identity\Entities\User;
 use App\Identity\Entities\UserRole;
 use App\Participation\Entities\Batch;
 use App\Participation\Entities\Participant;
+use App\Participation\Entities\ParticipantRelation;
 use App\Participation\Entities\Payment;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -66,6 +67,25 @@ final class TreasuryBatchControllerTest extends TestCase
         $response->assertDontSeeText('Recent payments');
         $response->assertDontSeeText('Activity funds');
         $response->assertViewHas('section', 'overview');
+    }
+
+    #[Test]
+    public function test_expected_card_hints_attending_people_instead_of_households(): void
+    {
+        config()->set('tickets.price_per_person', 4000);
+
+        $batch = Batch::factory()->create(['name' => '37']);
+        $primary = Participant::factory()->create(['batch_id' => $batch->id]);
+        Participant::factory()->relationTo($primary, ParticipantRelation::Spouse)->create();
+        Payment::factory()->for($primary)->create(['amount' => '8000.00']);
+
+        $response = $this->actingAs(User::factory()->mainTreasurer()->create())
+            ->get(route('treasury.batches.show', $batch));
+
+        $response->assertOk();
+        $response->assertSeeText('2 attendees');
+        $response->assertDontSeeText('households');
+        $response->assertDontSeeText('Expected breakdown');
     }
 
     #[Test]
